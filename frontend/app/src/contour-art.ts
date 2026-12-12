@@ -11,6 +11,7 @@ type Art = {
   upper: Point
   lower: Point
   compact: readonly [Route, Route]
+  mobile?: readonly [Route, Route]
 }
 
 export const art = {
@@ -39,6 +40,7 @@ export const art = {
     compact: [[[-1, 0], [1, 0], [3, 2], [5, 2]], [[-1, -1], [1, -1], [3, -3], [6, -3]]],
   },
   content: {
+    mobile: [[[-1, 0], [1, 0], [3, 2], [5, 2]], [[-1, 2], [1, 2], [3, 0], [6, 0]]],
     left: [[-1, 13], [0, 13], [2, 11], [4, 11]],
     right: [[-1, 6], [0, 6], [2, 8], [4, 8]],
     upper: [1, 3], lower: [1, 19],

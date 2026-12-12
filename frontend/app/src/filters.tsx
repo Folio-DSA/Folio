@@ -1,7 +1,7 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { ArrowRight, BookOpen, CalendarDays, Check, FileText, FolderSearch, RotateCcw, UserRound } from 'lucide-react'
 import { Button, Input } from './components/controls'
-import { demoCorpus, filterKeys, matchingPapers, subjects, type Filters, type SearchOptions } from './data'
+import { getApi, searchLink, demoCorpus, filterKeys, matchingPapers, subjects, type Filters, type SearchOptions } from './data'
 import { Modal, Notice } from './ui'
 import './filters.css'
 
@@ -33,7 +33,25 @@ function FilterEditor({ options, apply }: { options: SearchOptions; apply: (filt
     next.yearMatch = 'before'
   }
   const inverted = Boolean(next.endYear && Number(next.endYear) < Number(next.year))
-  const total = matchingPapers({ ...options, filters: next }, papers).length
+  const [count, setCount] = useState<number | string>('…')
+  const [categories, setCategories] = useState<{ label: string; code: string }[]>(() =>
+    subjects.map(([label, code]) => ({label, code})))
+  useEffect(() => {
+    const controller = new AbortController()
+    if (!options.demo) getApi<typeof categories>('/subjects', controller.signal).then(setCategories).catch(() => {})
+    return () => controller.abort()
+  }, [options.demo])
+  const path = searchLink({ ...options, filters: next, page: 1 }).replace('/search', '/search/count')
+  useEffect(() => {
+    if (options.demo || inverted) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      getApi<{total: number}>(path, controller.signal).then(data => setCount(data.total))
+        .catch(() => { if (!controller.signal.aborted) setCount('Unavailable') })
+    }, 200)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [path, options.demo, inverted])
+  const total = options.demo ? matchingPapers({ ...options, filters: next }, papers).length : count
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!inverted) apply(next)
@@ -48,7 +66,7 @@ function FilterEditor({ options, apply }: { options: SearchOptions; apply: (filt
             onChange={event => update('subject', event.target.value)} />
         </label>
         <datalist id={id + '-subjects'}>
-          {subjects.map(([name, code]) => <option key={code} value={code}>{name}</option>)}
+          {categories.map(({label: name, code}) => <option key={code} value={code}>{name}</option>)}
         </datalist>
         <label>
           <span><UserRound />Author</span>
@@ -96,7 +114,7 @@ function FilterEditor({ options, apply }: { options: SearchOptions; apply: (filt
       <Button variant="ghost" type="button" onClick={() => setDraft({})} disabled={!Object.keys(next).length}>
         <RotateCcw size={15} />Reset
       </Button>
-      <div role="status" aria-live="polite">{!inverted && <span key={total}>{total} {total === 1 ? 'match' : 'matches'} in demo index</span>}</div>
+      <div role="status" aria-live="polite">{!inverted && <span key={total}>{total} {total === 1 ? 'match' : 'matches'}{options.demo ? ' in demo index' : ''}</span>}</div>
       <Button type="submit" disabled={inverted}>Apply filters <ArrowRight size={17} /></Button>
     </footer>
   </form>

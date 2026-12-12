@@ -1,75 +1,220 @@
-import { ArrowLeft, Eye, FileText, LogOut, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Clock3, FilePenLine, History, KeyRound, LibraryBig, LogOut, Pencil, Plus, Search, Star, Trash2, TrendingUp, Upload } from 'lucide-react'
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { Button, Input } from './components/controls'
 import { Link } from './Link'
-import { pageViews, savePages, readPages, type Page } from './pages'
+import { getApi, writeApi } from './api'
+import { type Page, type Library } from './pages'
 import { Modal, Notice } from './ui'
-import './staff.css'
+import { useLocation } from './navigation'
 import { PageEditor } from './page-editor'
 import { ImportPages } from './page-import'
+import { SearchBar } from './search-bar'
+import './staff.css'
 
-function Views({ id }: { id: string }) {
-  const count = pageViews(id)
-  return <span className="page-views"><Eye size={15} />{count} {count === 1 ? 'view' : 'views'}</span>
+const sections = [
+  ['all', 'All papers', LibraryBig, 'Add an arXiv link to start your index.'],
+  ['drafts', 'Drafts', FilePenLine, 'Choose Draft when adding a paper to review it before publishing.'],
+  ['edited', 'Recently edited', History, 'New imports and metadata changes will appear here.'],
+  ['popular', 'Most viewed', TrendingUp, 'Public abstract views will appear here. Staff previews are excluded.'],
+  ['recent', 'Recently opened', Clock3, 'Select a paper in the index to find it here later.'],
+  ['pinned', 'Starred', Star, 'Star a paper in the preview to keep it here.'],
+] as const
+
+function activity(id: string, action: string) {
+  return writeApi<{pinned: string[]}>('/staff/pages/' + id + '/activity', 'POST', {action})
+}
+
+function PasswordForm() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    if (data.get('new_password1') !== data.get('new_password2')) {
+      setError('The new passwords do not match.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await writeApi('/auth/change-password', 'POST', Object.fromEntries(data))
+      setSaved(true)
+    } catch (err) { setError((err as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  if (saved) return <Notice>Password changed. You’re still signed in.</Notice>
+  return <form className="stack" onSubmit={submit}>
+    <label>Current password<Input type="password" name="old_password" autoComplete="current-password" required /></label>
+    <label>New password<Input type="password" name="new_password1" autoComplete="new-password" required /></label>
+    <label>Confirm new password<Input type="password" name="new_password2" autoComplete="new-password" required /></label>
+    {error && <Notice error>{error}</Notice>}
+    <Button disabled={busy}>{busy ? 'Saving…' : 'Change password'}</Button>
+  </form>
+}
+
+function Editor({id}: {id: string}) {
+  const [page, setPage] = useState<Page>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    getApi<Page>('/staff/pages/' + id, controller.signal).then(item => {
+      setPage(item)
+      return activity(id, 'open')
+    }).catch(err => { if (!controller.signal.aborted) setError(err.message) })
+    return () => controller.abort()
+  }, [id])
+  return error ? <Notice error>{error}</Notice> : page ? <PageEditor page={page} /> : <p role="status">Loading metadata…</p>
 }
 
 export function Content({ signOut, id, importing }: { signOut: () => void; id?: string; importing: boolean }) {
-  const [pages, setPages] = useState(readPages)
-  const [removing, setRemoving] = useState<Page>()
+  const location = useLocation()
+  const params = new URL(location, window.location.origin).searchParams
+  const [view, heading, , empty] = sections.find(([key]) => key === params.get('view')) ?? sections[0]
   const [filter, setFilter] = useState('')
+  const [number, setNumber] = useState(1)
+  const [library, setLibrary] = useState<Library>()
+  const [selected, setSelected] = useState('')
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [removing, setRemoving] = useState<Page>()
   const [error, setError] = useState('')
-  const visible = pages.filter(page => page.title.toLowerCase().includes(filter.trim().toLowerCase()))
-  const editing = pages.find(page => page.id === id)
-  function remove() {
-    const next = pages.filter(page => page.id !== removing?.id)
+  const [revision, refresh] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState(true)
+  const editing = id || importing
+  const pages = library?.results ?? []
+  useLayoutEffect(() => {
+    const tab = document.querySelector<HTMLElement>('.staff-nav [aria-current]')
+    if (tab?.parentElement) tab.parentElement.scrollLeft = Math.max(0, tab.offsetLeft - 12)
+  }, [view])
+  const last = Math.max(1, Math.ceil((library?.total ?? 0) / 20))
+
+  useEffect(() => {
+    if (editing) return
+    const controller = new AbortController()
+    const signal = controller.signal
+    const timer = setTimeout(async () => {
+      const params = new URLSearchParams({ q: filter, page: String(number), view })
+      try {
+        const data = await getApi<Library>('/staff/pages?' + params, signal)
+        if (!signal.aborted) {
+          setLibrary(data)
+          setNumber(Math.min(number, Math.max(1, Math.ceil(data.total / 20))))
+          setError('')
+        }
+      } catch (err) { if (!signal.aborted) setError((err as Error).message) }
+      finally { if (!signal.aborted) setPending(false) }
+    }, filter ? 200 : 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [editing, view, filter, number, revision])
+
+  async function update(action: string, key?: string) {
+    setBusy(true)
     try {
-      savePages(next)
-      setPages(next)
-      setRemoving(undefined)
+      if (action === 'delete' && removing) {
+        await writeApi('/staff/pages/' + removing.id, 'DELETE', {version: removing.version})
+        setRemoving(undefined)
+        setSelected('')
+        refresh(previous => previous + 1)
+      } else if (key) {
+        const data = await activity(key, action)
+        setLibrary(current => current && {...current, pinned: data.pinned})
+        if (view === 'pinned') { setSelected(''); refresh(n => n + 1) }
+      }
+      setError('')
     } catch (err) { setError((err as Error).message) }
+    finally { setBusy(false) }
   }
+
+  function changePage(n: number) {
+    setSelected('')
+    setPending(true)
+    setNumber(n)
+    if (n !== 1 || number !== 1) window.scrollTo(0, 0)
+  }
+
   return <div className="workspace">
-    <header className="staff-nav"><div className="staff-bar">
-      <Link className="staff-brand" href="/">Folio</Link>
-      <Button variant="ghost" asChild><Link href="/"><Search size={16} />Search</Link></Button>
-      <Button variant="ghost" onClick={signOut}><LogOut size={16} />Sign out</Button>
-    </div></header>
-    <main className="workspace-main">
-      {(id || importing) && <Link href="/staff" className="page-back"><ArrowLeft size={16} />All pages</Link>}
-      {importing ? <ImportPages pages={pages} /> : id ?
-        editing || id === 'new' ? <PageEditor page={editing} pages={pages} /> : <h1>Page not found</h1>
-        : <>
-          <div className="row between page-heading">
-            <div><h1>Pages</h1><p>Changes apply to the demo index in this tab.</p></div>
-            <div className="row">
-              <Button asChild variant="outline"><Link href="/staff/import"><Upload size={16} />Bulk import</Link></Button>
-              <Button asChild><Link href="/staff/pages/new"><Plus size={16} />Add page</Link></Button>
-            </div>
-          </div>
-          <section className="page-directory" aria-label="Page directory">
-            <div className="page-tools row between">
-              <Input aria-label="Search pages" type="search" placeholder="Search pages" value={filter} onChange={event => setFilter(event.target.value)} />
-              <span className="hint">{visible.length} {visible.length === 1 ? 'page' : 'pages'}</span>
-            </div>
-            {visible.map(page => <article className="page-row" key={page.id}>
-              <FileText size={20} />
-              <div><h2><Link href={'/staff/pages/' + page.id}>{page.title}</Link></h2><p>{page.text}</p></div>
-              <Views id={page.id} />
-              <span className="page-status" data-published={page.status === 'Published'}>{page.status}</span>
-              <div className="row">
-                <Button asChild variant="ghost" size="icon"><Link href={'/staff/pages/' + page.id} title="Edit page" aria-label={'Edit ' + page.title}><Pencil size={17} /></Link></Button>
-                <Button variant="ghost" size="icon" title="Remove page" aria-label={'Remove ' + page.title} onClick={() => setRemoving(page)}><Trash2 size={17} /></Button>
+    <header className="staff-top">
+      <Link href="/" className="staff-brand">Folio</Link>
+      <span className="staff-label">Staff</span>
+      <Button variant="ghost" className="staff-account" title="Change password" aria-label="Change password" aria-haspopup="dialog" onClick={() => setPasswordOpen(true)}>
+        <KeyRound size={16}/>{library && <span className="staff-name">{library.username}</span>}
+      </Button>
+      <Button asChild variant="ghost"><Link href="/"><Search size={16}/>Search</Link></Button>
+      <Button variant="ghost" onClick={signOut}><LogOut size={16}/>Sign out</Button>
+    </header>
+    {editing ? <main className="workspace-main">
+      <Link href={'/staff?view=' + view} className="page-back"><ArrowLeft size={16}/>{heading}</Link>
+      {id && id !== 'new' ? <Editor id={id}/> : <ImportPages bulk={importing}/>}
+    </main> : <main className="desk">
+      <div className="desk-tools">
+        <div className="search-field">
+          <SearchBar staff value={filter} onValue={value => { setFilter(value); changePage(1) }}/>
+        </div>
+        <Button asChild variant="outline"><Link href="/staff/import"><Upload size={16}/>Bulk import</Link></Button>
+        <Button asChild><Link href="/staff/pages/new"><Plus size={17}/>Add paper</Link></Button>
+      </div>
+      <nav className="staff-nav" aria-label="Workspace">
+        {sections.map(([key, name, Glyph], index) =>
+          <Link key={key} href={'/staff?view=' + key} aria-current={view === key ? 'page' : undefined}>
+            <Glyph size={16}/>{name}
+            {index === 1 && !!library?.drafts && <small>{library.drafts}</small>}
+          </Link>)}
+      </nav>
+      {error && !removing && <Notice error>{error} <Button onClick={() => refresh(n => n+1)}>Retry</Button></Notice>}
+      <section aria-label="Index results" aria-busy={pending}>
+        <header className="index-summary">
+          <h1>{heading}</h1>
+          <span>{pending ? 'Loading…' : library?.total ? ((number-1)*20+1).toLocaleString() + '–' + ((number-1)*20+pages.length).toLocaleString() + ' of ' + library.total.toLocaleString() : '0 papers'}</span>
+          <Button variant="ghost" size="icon" aria-label="Previous page" disabled={pending || number === 1} onClick={() => changePage(number-1)}><ChevronLeft size={18}/></Button>
+          <Button variant="ghost" size="icon" aria-label="Next page" disabled={pending || number >= last} onClick={() => changePage(number+1)}><ChevronRight size={18}/></Button>
+        </header>
+        {!pending && !pages.length && !error && <p className="staff-empty">{filter ? 'No matches in this view.' : empty}</p>}
+        {pages.map(item => {
+          const expanded = selected === item.id
+          const starred = library?.pinned.includes(item.id)
+          return <article key={item.id} className="paper-result staff-result">
+            <div className="staff-record">
+              <div className="metadata">
+                <span className="page-status" data-published={item.status === 'Published'}>{item.status}</span>
+                {item.categories && <span>{item.categories.split(' ')[0]}</span>}
+                <span>{(view === 'edited' ? item.updatedAt : item.date)?.slice(0,10)}</span>
+                <span>{item.views} {item.views === 1 ? 'view' : 'views'}</span>
               </div>
-            </article>)}
-            {!visible.length && <p className="staff-empty">{pages.length ? 'No matching pages.' : 'Add a page or import files to get started.'}</p>}
-          </section>
-        </>}
-    </main>
-    <Modal open={!!removing} title="Remove page?" onClose={() => { setRemoving(undefined); setError('') }}>
-      <p>“{removing?.title}” will be removed from this tab. This cannot be undone.</p>
+              <h2><button aria-expanded={expanded} aria-controls={'abstract-' + item.id} onClick={() => {
+                setSelected(expanded ? '' : item.id)
+                if (!expanded) activity(item.id, 'open').catch(err => setError(err.message))
+              }}>{item.title}<ChevronDown size={17}/></button></h2>
+              <p className="result-authors">{item.authors}</p>
+            </div>
+            <div className="staff-actions">
+              <Button variant="ghost" size="icon" disabled={busy} aria-label={starred ? 'Unstar' : 'Star'} aria-pressed={!!starred} onClick={() => update(starred ? 'unpin' : 'pin', item.id)}><Star size={17} fill={starred ? 'currentColor' : 'none'}/></Button>
+              <Button asChild variant="ghost" size="icon"><Link aria-label="Edit metadata" href={'/staff/pages/' + item.id + '?view=' + view}><Pencil size={16}/></Link></Button>
+              <Button variant="ghost" size="icon" aria-label="Remove from index" onClick={() => setRemoving(item)}><Trash2 size={16}/></Button>
+            </div>
+            <div id={'abstract-' + item.id} hidden={!expanded} className="inline-abstract">
+              <h3>Abstract</h3><p>{item.abstract}</p>
+              {item.arxiv && <a href={'https://arxiv.org/abs/' + item.arxiv} target="_blank" rel="noreferrer">arXiv:{item.arxiv} <ArrowUpRight size={15}/></a>}
+            </div>
+          </article>
+        })}
+        {last > 1 && <footer className="row between">
+          <Button variant="outline" disabled={pending || number === 1} onClick={() => changePage(number-1)}>Previous</Button>
+          <span className="hint">Page {number} of {last.toLocaleString()}</span>
+          <Button variant="outline" disabled={pending || number >= last} onClick={() => changePage(number+1)}>Next</Button>
+        </footer>}
+      </section>
+    </main>}
+    <Modal open={passwordOpen} title="Change password" onClose={() => setPasswordOpen(false)}>
+      <PasswordForm />
+    </Modal>
+    <Modal open={!!removing} title="Remove from index?" onClose={() => setRemoving(undefined)}>
+      <p>“{removing?.title}” will disappear from search and the staff index. The original on arXiv stays available.</p>
       {error && <Notice error>{error}</Notice>}
-      <div className="dialog-actions"><Button variant="ghost" onClick={() => { setRemoving(undefined); setError('') }}>Cancel</Button>
-        <Button variant="destructive" onClick={remove}>Remove page</Button></div>
+      <div className="dialog-actions"><Button variant="ghost" onClick={() => setRemoving(undefined)}>Cancel</Button>
+        <Button variant="destructive" disabled={busy} onClick={() => update('delete')}>Remove</Button></div>
     </Modal>
   </div>
 }

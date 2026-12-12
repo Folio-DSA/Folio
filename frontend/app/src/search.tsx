@@ -1,8 +1,8 @@
 import { Atom, BrainCircuit, Network, Orbit } from 'lucide-react'
-import { Badge, Button, Input, NativeSelect, Textarea } from './components/controls'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { Badge, Button, NativeSelect, Textarea } from './components/controls'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  citation, examples, filterKeys, filterLabels, getApi, matchTerms, pageSize, paperLink, runSearch,
+  citation, examples, filterKeys, filterLabels, matchTerms, pageSize, paperLink, runSearch,
   searchLink, searchOptions, sortOptions, subjects, words,
   type FilterKey, type Filters, type Mode, type Paper, type ResultSet, type SearchOptions, type Sort,
 } from './data'
@@ -11,47 +11,10 @@ import { readStore, writeStore } from './storage'
 import { SearchFilters } from './filters'
 import { Tooltip } from './components/tooltip'
 import { Icon, Modal, Notice } from './ui'
+import { SearchBar } from './search-bar'
 import './search.css'
 
 const subjectIcons = { 'cs.LG': Network, 'cs.AI': BrainCircuit, 'quant-ph': Atom, 'astro-ph': Orbit }
-
-function SearchBar({ query = '', value, onValue, mode, onMode, onSubmit }: {
-  query?: string; value: string; onValue: (value: string) => void; mode: Mode; onMode: (mode: Mode) => void; onSubmit: (query: string) => void
-}) {
-
-  const [suggestions, setSuggestions] = useState<string[]>([])
-  const suggestionsId = useId()
-  useEffect(() => {
-    const controller = new AbortController()
-    const prefix = value.trim()
-    if (prefix.length < 2 || /\s/.test(prefix) || prefix === query) return
-    const timer = window.setTimeout(() => {
-      getApi<{ suggestions: string[] }>('/suggest?' + new URLSearchParams({ prefix }), controller.signal)
-        .then(data => setSuggestions(data.suggestions)).catch(() => {})
-    }, 160)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [value, query])
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    setSuggestions([])
-    onSubmit(value.trim())
-  }
-  return <form className="search-bar" role="search" onSubmit={submit}>
-    <div className="modes" data-mode={mode} role="group" aria-label="Search mode">
-      <Tooltip content="Search by keyword">
-        <Button variant="ghost" size="icon" type="button" aria-label="Keyword" aria-pressed={mode === 'keyword'} onClick={() => onMode('keyword')}><Icon name="search" size={21} /></Button>
-      </Tooltip>
-      <Tooltip content="Search by meaning">
-        <Button variant="ghost" size="icon" type="button" aria-label="Meaning" aria-pressed={mode === 'semantic'} onClick={() => onMode('semantic')}><Icon name="meaning" size={21} /></Button>
-      </Tooltip>
-    </div>
-    <span aria-hidden="true" className="mode-divider" />
-    <Input aria-label="Search papers" placeholder={mode === 'keyword' ? 'Search papers' : 'Describe a topic'} value={value} list={suggestionsId}
-      onChange={event => { onValue(event.target.value); setSuggestions([]) }} />
-    <datalist id={suggestionsId}>{suggestions.map(item => <option value={item} key={item} />)}</datalist>
-    <Button size="icon" className="search-submit" aria-label="Submit search" type="submit"><Icon name="arrow" size={21} /></Button>
-  </form>
-}
 
 export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOut: () => void; initialSearch?: string }) {
   const [options, setOptions] = useState(() => initialSearch
@@ -133,7 +96,7 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
         <section aria-label="arXiv subjects"><div className="subjects">
           {subjects.map(([name, code]) => {
             const Glyph = subjectIcons[code]
-            return <Button variant="outline" key={code} onClick={() => start({ filters: { subject: code }, demo: true })}>
+            return <Button variant="outline" key={code} onClick={() => start({ filters: { subject: code } })}>
               <Glyph size={16} strokeWidth={1.65} /><strong>{name}</strong><span>{code}</span>
             </Button>
           })}
@@ -236,7 +199,7 @@ function Results({ options, staff, onChange, reset }: { options: SearchOptions; 
     const showResults = (result: ResultSet) => {
       if (!controller.signal.aborted) setLoaded({ key: stateKey, data: result })
     }
-    runSearch(options, controller.signal, showResults).then(showResults).catch(err => {
+    runSearch(options, controller.signal).then(showResults).catch(err => {
       if (!controller.signal.aborted) setFailure({ key: stateKey, message: String(err.message ?? err) })
     })
     return () => controller.abort()
@@ -271,7 +234,7 @@ function Results({ options, staff, onChange, reset }: { options: SearchOptions; 
         <div className="result-summary-main">
           <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? <><strong>{data.total} {data.total === 1 ? 'result' : 'results'}</strong>
             {options.query && <> for “{options.query}”</>}</> : error ? 'Search results' : 'Searching papers…'}</h2>
-          <div className="row result-settings"><label className="sort">Sort by <NativeSelect value={options.sort} onChange={e => update({ sort: e.target.value as Sort, demo: true })}>
+          <div className="row result-settings"><label className="sort">Sort by <NativeSelect value={options.sort} onChange={e => update({ sort: e.target.value as Sort })}>
             {Object.entries(sortOptions).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
           </NativeSelect></label>
           <Button type="button" variant="outline" className="filter-trigger" aria-label={filterCount ? 'Filters, ' + filterCount + ' active' : 'Filters'}
@@ -332,7 +295,7 @@ function Results({ options, staff, onChange, reset }: { options: SearchOptions; 
     </section>
     <footer className="results-footer"><Button variant="ghost" onClick={reset}><Icon name="back" size={16} />Back to search</Button></footer>
     <SearchFilters options={options} open={filtersOpen} close={() => setFiltersOpen(false)}
-      apply={filters => { setFiltersOpen(false); update({ filters, demo: true }) }} />
+      apply={filters => { setFiltersOpen(false); update({ filters }) }} />
     {citing && <Citation paper={citing.paper} open={citing.open} close={() => setCiting({ ...citing, open: false })} />}
   </div>
 }

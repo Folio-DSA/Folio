@@ -245,3 +245,14 @@
   .showing-results { padding-inline: 12px; }
   .showing-results .home-search, .showing-results .results { padding-inline: 0; }
 }
+
+.from-workspace .search-header { animation: none; }
+.switching-search .search-field { position: relative; }
+.switching-search .search-bar { position: relative; z-index: 2; }
+.switching-search .departing-bar {
+  position: absolute; inset: 0 auto auto 0; z-index: 3;
+  background: transparent; border-color: transparent; pointer-events: none;
+}
+.switching-search :is(.staff-nav, .desk-tools > a, .staff-top > :not(.staff-brand), .desk section) {
+  animation: rise 250ms 160ms var(--ease) backwards;
+}

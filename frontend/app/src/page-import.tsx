@@ -1,53 +1,43 @@
-import { useState } from 'react'
-import { Button, Input } from './components/controls'
-import { importPages, savePages, type Page } from './pages'
+import { useState, type FormEvent } from 'react'
+import { Button, Input, NativeSelect, Textarea } from './components/controls'
+import { writeApi } from './api'
 import { navigate } from './navigation'
 import { Notice } from './ui'
-import example from './pages-example.json'
-import template from './pages-example.json?url'
 
-export function ImportPages({ pages }: { pages: Page[] }) {
-  const [preview, setPreview] = useState<Page[]>([])
+export function ImportPages({ bulk }: { bulk: boolean }) {
+  const [links, setLinks] = useState('')
   const [error, setError] = useState('')
-  const [reading, setReading] = useState(false)
-  async function choose(files: File[]) {
-    setError('')
-    setPreview([])
-    setReading(true)
-    try { setPreview(await importPages(files, pages)) }
-    catch (err) { setError((err as Error).message) }
-    finally { setReading(false) }
-  }
-  const count = preview.length + (preview.length === 1 ? ' page' : ' pages')
-  function save() {
+  const [busy, setBusy] = useState(false)
+  const [token] = useState(() => crypto.randomUUID())
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const status = new FormData(event.currentTarget).get('status')
+    const urls = links.split(/\s+/).filter(Boolean)
+    setBusy(true)
     try {
-      savePages([...pages, ...preview])
-      navigate('/staff', true)
+      if (!bulk && status === 'Published') {
+        const paper = await writeApi<{ id: number }>('/add', 'POST', { url: links.trim() })
+        navigate('/staff/pages/' + paper.id, true)
+        return
+      }
+      const result = await writeApi<{ ids: string[] }>('/staff/pages/import', 'POST', {urls, status}, token)
+      navigate(result.ids.length === 1 ? '/staff/pages/' + result.ids[0] : '/staff?view=edited', true)
     } catch (err) { setError((err as Error).message) }
+    finally { setBusy(false) }
   }
-  return <>
-    <div className="page-heading"><h1>Bulk import</h1><p>Review the batch before adding it to this tab’s demo index.</p></div>
-    <div className="page-layout import-layout">
-    <div className="panel stack page-fields">
-    <h2>Choose files</h2>
-    <p className="hint">Choose several text or Markdown files, or a JSON array. Filenames become page titles. Pages are published to the demo index unless marked as drafts.</p>
-    <label>Files<Input type="file" accept=".json,.md,.txt" multiple disabled={reading}
-      onChange={event => choose(Array.from(event.target.files ?? []))} /></label>
-    {reading && <p role="status">Reading files…</p>}
+  return <form className="entry-form stack" onSubmit={save}>
+    <h1>{bulk ? 'Import arXiv links' : 'Add a paper'}</h1>
+    <p>Folio indexes the title, authors, subjects and abstract. The original paper stays on arXiv.</p>
+    <label>{bulk ? 'Paste up to 25 links, one per line' : 'arXiv link'}
+      {bulk ? <Textarea rows={8} required value={links} onChange={e => setLinks(e.target.value)} placeholder="https://arxiv.org/abs/1706.03762" />
+        : <Input type="url" required value={links} onChange={e => setLinks(e.target.value)} placeholder="https://arxiv.org/abs/1706.03762" />}
+    </label>
+    {bulk && <label>Or choose a text file of links<Input type="file" accept=".txt" onChange={async e => {
+      const file = e.target.files?.[0]
+      if (file) setLinks(await file.text())
+    }} /></label>}
+    <label>Visibility<NativeSelect name="status"><option>Published</option><option>Draft</option></NativeSelect></label>
     {error && <Notice error>{error}</Notice>}
-    {!!preview.length && <>
-      <ul className="page-preview">{preview.map(page => <li key={page.id}>{page.title}<span>{page.status}</span></li>)}</ul>
-      <Button onClick={save}>Import {count}</Button>
-    </>}
-    </div>
-    <aside className="panel stack page-fields">
-      <h2>JSON format</h2>
-      <p className="hint">Use an array of pages. Each needs a unique title and nonempty text. Status is optional and accepts Published or Draft.</p>
-      <pre>{JSON.stringify(example, null, 2)}</pre>
-      <a className="template-link" href={template} download="pages-example.json">Download JSON example</a>
-      <h2>Text and Markdown</h2>
-      <p className="hint">One page per UTF-8 file. For example, <strong>Search tips.md</strong> becomes <strong>Search tips</strong>. The contents are stored as plain text.</p>
-    </aside>
-    </div>
-  </>
+    <Button disabled={busy}>{busy ? 'Fetching metadata…' : bulk ? 'Import links' : 'Add to index'}</Button>
+  </form>
 }

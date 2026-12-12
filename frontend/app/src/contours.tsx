@@ -28,7 +28,7 @@ function currentView(path: string): keyof typeof art | undefined {
   if (screen) return screen.classList.contains('showing-results') ? 'results' : 'home'
   if (document.querySelector('.sign-in')) return 'signIn'
   if (path.includes('/paper/') || path.startsWith('/page/')) return 'reader'
-  return document.querySelector('.workspace-main') ? 'content' : undefined
+  return document.querySelector('.workspace') ? 'content' : undefined
 }
 
 export function Contours({ path }: { path: string }) {
@@ -41,6 +41,8 @@ export function Contours({ path }: { path: string }) {
     }
     update()
     const observer = new MutationObserver(update)
+    const content = document.querySelector('.app-content')
+    if (content) observer.observe(content, { childList: true })
     const screen = document.querySelector('.search-screen')
     if (screen) observer.observe(screen, { attributeFilter: ['class'] })
     window.addEventListener('resize', update)
@@ -54,7 +56,9 @@ export function Contours({ path }: { path: string }) {
   const { view, width, height } = frame
   const layout = art[view]
   const tight = width < (view === 'home' || view === 'signIn' ? 1230 : 1360) || height < 560
-  const [left, right] = tight ? layout.compact : [layout.left, layout.right]
+  const [left, right] = view === 'content' && width <= 780
+    ? art.content.mobile
+    : tight ? layout.compact : [layout.left, layout.right]
   const rows = Math.ceil((height - spacing / 2) / spacing)
   const project = ([column, row]: Point): Point => [
     firstColumn(width) + column * spacing,
