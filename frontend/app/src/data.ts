@@ -11,7 +11,7 @@ export const filterKeys = Object.keys(filterLabels) as FilterKey[]
 export const subjects = [
   ['Machine Learning', 'cs.LG'], ['Artificial Intelligence', 'cs.AI'],
   ['Quantum Physics', 'quant-ph'], ['Astrophysics', 'astro-ph'],
-]
+] as const
 export const examples = ['Graph neural networks', 'Quantum error correction', 'Dark matter']
 export function subjectName(code: string) { return subjects.find(subject => subject[1] === code)?.[0] ?? code }
 export const pageSize = 10
@@ -123,11 +123,10 @@ export function matchTerms(query: string, text: string) {
   return [...new Set(words(query))].filter(term => tokens.has(stem(term)))
 }
 
-function mockSearch(options: SearchOptions, fallback = false): ResultSet {
-  const started = performance.now()
+export function matchingPapers(options: SearchOptions, papers: Paper[]) {
   const { filters, query, mode } = options
   const terms = [...new Set(words(query))]
-  const matches = demoCorpus().flatMap(paper => {
+  return papers.flatMap(paper => {
     const tokens = words([paper.title, paper.abstract].join(' ')).map(stem)
     const exact = matchTerms(query, [paper.title, paper.abstract].join(' '))
     const related = terms.some(term => meaning[term]?.some(word => tokens.includes(stem(word))))
@@ -146,6 +145,11 @@ function mockSearch(options: SearchOptions, fallback = false): ResultSet {
     const score = exact.length + matchTerms(query, paper.title).length
     return [{ ...paper, score }]
   })
+}
+
+function mockSearch(options: SearchOptions, fallback = false): ResultSet {
+  const started = performance.now()
+  const matches = matchingPapers(options, demoCorpus())
   matches.sort((a, b) => {
     if (options.sort === 'title') return a.title.localeCompare(b.title)
     if (options.sort === 'newest') return (b.date ?? '').localeCompare(a.date ?? '')
@@ -156,7 +160,7 @@ function mockSearch(options: SearchOptions, fallback = false): ResultSet {
   return { results: matches.slice(start, start + pageSize), total: matches.length, page: options.page, demo: true, sample: true, elapsed: performance.now() - started, fallback }
 }
 
-export async function runSearch(options: SearchOptions, signal: AbortSignal): Promise<ResultSet> {
+export async function runSearch(options: SearchOptions, signal: AbortSignal, onResults: (results: ResultSet) => void): Promise<ResultSet> {
   if (options.demo || !options.query.trim() || options.sort !== 'relevance' || filterKeys.some(key => options.filters[key])) {
     return mockSearch(options)
   }
@@ -165,11 +169,18 @@ export async function runSearch(options: SearchOptions, signal: AbortSignal): Pr
     const query = new URLSearchParams({ q: options.query, mode: options.mode, page: String(options.page) })
     const data = await getApi<{ total: number; page: number; results: Paper[] }>('/search?' + query, signal)
     const elapsed = performance.now() - start
+    const initial: ResultSet = {
+      ...data, elapsed, demo: false,
+      sample: data.results.some(result => /^Sample paper \d+ about data structures$/.test(result.title)),
+    }
+    if (!signal.aborted) onResults(initial)
+
     const results = await Promise.all(data.results.map(async result => {
+      if (result.authors && result.date && result.categories) return result
       try { return { ...await getApi<Paper>('/paper/' + encodeURIComponent(result.id), signal), ...result } }
       catch { return result }
     }))
-    return { ...data, results, elapsed, demo: false, sample: results.some(result => /^Sample paper \d+ about data structures$/.test(result.title)) }
+    return { ...initial, results }
   } catch (error) {
     if (signal.aborted) throw error
     return mockSearch(options, true)

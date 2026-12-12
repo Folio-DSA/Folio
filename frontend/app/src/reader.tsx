@@ -111,7 +111,7 @@ function PaperReader({ paper, staff, back }: { paper: Paper; staff: boolean; bac
         {section.title === 'References' && original && <a href={original} target="_blank" rel="noreferrer">See all references on arXiv <Icon name="external" size={14} /></a>}
       </section>)}
     </article>
-    {citing && <Citation paper={paper} close={() => setCiting(false)} />}
+    {citing && <Citation open paper={paper} close={() => setCiting(false)} />}
   </>
 }
 
