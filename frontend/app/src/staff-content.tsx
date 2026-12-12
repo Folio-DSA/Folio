@@ -104,7 +104,7 @@ export function Content() {
         <div className="row"><button>Add paper</button><span className="hint" role="status">{message}</span></div>
       </form>
     </Panel>
-    {editing !== undefined && <Modal title={pages[editing].title} onClose={() => setEditing(undefined)}>
+    {editing !== undefined && <Modal open title={pages[editing].title} onClose={() => setEditing(undefined)}>
       <form className="stack" onSubmit={event => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)

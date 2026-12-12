@@ -111,7 +111,7 @@ function FilterDialog({ filters, close, apply }: { filters: Filters; close: () =
     if (!next.year) { delete next.endYear; delete next.yearMatch }
     apply(next)
   }
-  return <Modal title="Filters" drawer onClose={close}>
+  return <Modal open title="Filters" drawer onClose={close}>
     <form onSubmit={submit} className="filter-form">
       <div>
         <Conditions filters={draft} remove={key => setDraft(previous => withoutFilter(previous, key))} clear={() => setDraft({})} />
@@ -144,7 +144,7 @@ function FilterDialog({ filters, close, apply }: { filters: Filters; close: () =
 export function Citation({ paper, close }: { paper: Paper; close: () => void }) {
   const [status, setStatus] = useState('')
   const value = citation(paper)
-  return <Modal title="Cite paper" onClose={close}>
+  return <Modal open title="Cite paper" onClose={close}>
     <label>Citation<textarea readOnly value={value} rows={4} onFocus={event => event.target.select()} /></label>
     <div className="dialog-actions"><span aria-live="polite">{status}</span>
       <button onClick={async () => {

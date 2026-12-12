@@ -57,7 +57,7 @@ export function Accounts() {
         </div>
       </section>
     </div>
-    {inviting && <Modal title="Invite staff" onClose={() => setInviting(false)}>
+    {inviting && <Modal open title="Invite staff" onClose={() => setInviting(false)}>
       <form className="stack" onSubmit={event => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
@@ -75,7 +75,7 @@ export function Accounts() {
         <div className="dialog-actions"><button type="button" className="quiet" onClick={() => setInviting(false)}>Cancel</button><button>Record demo invite</button></div>
       </form>
     </Modal>}
-    {confirming && <Modal title="Disable account" onClose={() => setConfirming(false)}>
+    {confirming && <Modal open title="Disable account" onClose={() => setConfirming(false)}>
       <p>Disable {member.email} in the demo workspace?</p>
       <div className="dialog-actions"><button className="quiet" onClick={() => setConfirming(false)}>Cancel</button>
         <button className="destructive" onClick={() => { update({ status: 'Disabled' }); setConfirming(false); setStatus('Demo account disabled.') }}>Disable account</button></div>

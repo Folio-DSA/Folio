@@ -1,4 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { CircleAlert } from 'lucide-react'
+import * as Dialog from '@radix-ui/react-dialog'
+import { useRef, type ReactNode } from 'react'
+import { Button } from './components/controls'
 
 const icons = {
   search: 'M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
@@ -21,30 +24,42 @@ export function Icon({ name, size = 18 }: { name: keyof typeof icons; size?: num
   return <svg viewBox="0 0 24 24" aria-hidden="true" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={icons[name]} /></svg>
 }
 
-export function Modal({ title, children, onClose, drawer = false }: {
-  title: string; children: ReactNode; onClose: () => void; drawer?: boolean
+export function Modal({ title, children, onClose, open, drawer = false, className = '' }: {
+  title: string; className?: string; children: ReactNode; onClose: () => void; open: boolean; drawer?: boolean
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const dialog = ref.current
-    const trigger = document.activeElement
-    dialog?.showModal()
-    return () => {
-      dialog?.close()
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
-    }
-  }, [])
-  return <dialog className={drawer ? 'modal drawer' : 'modal'} ref={ref} aria-label={title}
-    onCancel={event => { event.preventDefault(); onClose() }}>
-    <div className="modal-inner">
-      <header className="row between"><h2>{title}</h2>
-        <button type="button" className="icon-button quiet" aria-label={'Close ' + title.toLowerCase()} onClick={onClose}><Icon name="close" /></button>
-      </header>
-      {children}
-    </div>
-  </dialog>
+  const trigger = useRef<HTMLElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const slot = drawer ? 'sheet' : 'dialog'
+  return <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose() }}>
+    <Dialog.Portal>
+      <Dialog.Overlay className="modal-overlay" data-slot={slot + '-overlay'} />
+      <Dialog.Content className={['modal', drawer && 'drawer', className].filter(Boolean).join(' ')} data-slot={slot + '-content'}
+        aria-describedby={undefined}
+        onOpenAutoFocus={event => {
+          if (document.activeElement instanceof HTMLElement) trigger.current = document.activeElement
+          event.preventDefault()
+          heading.current?.focus()
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault()
+          if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true })
+        }}>
+        <div className="modal-inner">
+          <header className="row between">
+            <Dialog.Title ref={heading} tabIndex={-1}>{title}</Dialog.Title>
+            <Dialog.Close asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label="Close"><Icon name="close" /></Button>
+            </Dialog.Close>
+          </header>
+          {children}
+        </div>
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>
 }
 
 export function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {
-  return <div className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>{children}</div>
+  return <div className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>
+    {error && <CircleAlert size={18} aria-hidden="true" />}<div>{children}</div>
+  </div>
 }
