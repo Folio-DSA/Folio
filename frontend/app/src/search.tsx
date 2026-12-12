@@ -1,15 +1,14 @@
-import { Atom, BrainCircuit, Network, Orbit } from 'lucide-react'
+import { Atom, BrainCircuit, ChevronDown, Network, Orbit } from 'lucide-react'
 import { Badge, Button, NativeSelect, Textarea } from './components/controls'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  citation, examples, filterKeys, filterLabels, matchTerms, pageSize, paperLink, runSearch,
-  searchLink, searchOptions, sortOptions, subjects, words,
+  arxivLink, citation, examples, filterKeys, filterLabels, matchTerms, pageSize, paperLink, runSearch,
+  searchLink, searchOptions, sortOptions, stem, subjects, words,
   type FilterKey, type Filters, type Mode, type Paper, type ResultSet, type SearchOptions, type Sort,
 } from './data'
+import { writeApi } from './api'
 import { Link } from './Link'
-import { readStore, writeStore } from './storage'
 import { SearchFilters } from './filters'
-import { Tooltip } from './components/tooltip'
 import { Icon, Modal, Notice } from './ui'
 import { SearchBar } from './search-bar'
 import './search.css'
@@ -103,7 +102,7 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
         </div></section>
       </div>
     </div>
-    {options && <Results options={options} staff={staff} onChange={setOptions} reset={reset} />}
+    {options && <Results options={options} onChange={setOptions} reset={reset} />}
     <footer className="search-screen-footer">{staff ? <><Link href="/staff">Staff workspace</Link><Button variant="ghost" onClick={signOut}>Sign out</Button></> :
       <Link href="/staff">Staff sign in</Link>}</footer>
   </main>
@@ -157,38 +156,125 @@ function CitationForm({ paper }: { paper: Paper }) {
 }
 
 function MatchDetails({ paper, query }: { paper: Paper; query: string }) {
-  const title = matchTerms(query, paper.title)
-  const excerpt = matchTerms(query, paper.snippet || paper.abstract || '')
-  const phrase = query.trim().length > 0 && paper.title.toLowerCase().includes(query.trim().toLowerCase())
-  const summary = phrase ? 'Exact phrase in title' : title.length ? 'Title terms: ' + title.join(', ') : 'Visible excerpt'
-  return <div className="match-evidence"><span>{summary}</span>
-    <details><summary>Match details</summary><div className="match-detail">
-      <div><strong>Title</strong> {title.join(', ') || 'No exact terms'}</div>
-      <div><strong>Excerpt</strong> {excerpt.join(', ') || 'No exact terms'}</div>
-    </div></details>
-  </div>
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const terms = [...new Set(words(query).map(stem))]
+  if (!terms.length) return null
+  const title = words(paper.title).map(stem)
+  const abstract = words(paper.abstract || '').map(stem)
+  return <>
+    <button type="button" className="result-action match-toggle" aria-expanded={open}
+      aria-controls={id} onClick={() => setOpen(!open)}>
+      Match details <ChevronDown size={16} aria-hidden="true" />
+    </button>
+    <div className="match-breakdown" id={id} inert={!open}>
+      <div><table>
+        <caption>Occurrences in this paper’s title and abstract</caption>
+        <thead><tr><th scope="col">Search term</th><th scope="col">Title</th><th scope="col">Abstract</th></tr></thead>
+        <tbody>{terms.map(term => {
+          const label = words(query).find(word => stem(word) === term)
+          const inTitle = title.filter(word => word === term).length
+          const inAbstract = abstract.filter(word => word === term).length
+          return <tr key={term}><th scope="row">{label}</th>
+            <td>{inTitle || '—'}</td><td>{inAbstract || '—'}</td></tr>
+        })}</tbody>
+      </table></div>
+    </div>
+  </>
 }
 
-function MatchExcerpt({ text, query }: { text: string; query: string }) {
-  const matches = Array.from(text.matchAll(/[\p{L}\p{N}]+/gu))
-  const match = matches.find(item => matchTerms(query, item[0]).length)
-  if (!match) return text
-  const word = match[0]
-  const occurrences = matches.filter(item => item[0].toLowerCase() === word.toLowerCase()).length
-  return <>{text.slice(0, match.index)}
-    <Tooltip content={<><strong>{word}</strong> · {occurrences} {occurrences === 1 ? 'occurrence' : 'occurrences'} in this excerpt</>}>
-      <mark className="query-match" tabIndex={0}>{word}</mark>
-    </Tooltip>{text.slice(match.index + word.length)}</>
+function AbstractPreview({ id, text, query, open }: { id: string; text: string; query: string; open: boolean }) {
+  const preview = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    const node = preview.current!
+    if (open === node.hasAttribute('data-expanded')) return
+    // Measure the live height first so reversing a transition never jumps.
+    const start = node.offsetHeight
+    node.getAnimations().forEach(animation => animation.cancel())
+    node.toggleAttribute('data-expanded', open)
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const end = node.offsetHeight
+    if (start === end) return
+    // Keep all lines laid out while closing. Restore the ellipsis on finish.
+    node.animate([
+      { height: start + 'px', display: 'block' },
+      { height: end + 'px', display: 'block' },
+    ], { duration: 320, easing: 'cubic-bezier(.22,.8,.28,1)' })
+  }, [open])
+
+  const terms = new Set(words(query).map(stem))
+  if (!terms.size) return <p className="snippet abstract-preview" ref={preview} id={id}>{text}</p>
+  const parts = text.split(/([\p{L}\p{N}]+)/gu)
+  const counts = new Map<string, number>()
+  for (const word of words(text)) {
+    if (terms.has(stem(word))) counts.set(word, (counts.get(word) ?? 0) + 1)
+  }
+  return <p className="snippet abstract-preview" ref={preview} id={id}>
+    {parts.map((word, i) => {
+      const count = counts.get(word.toLowerCase())
+      return count ? <mark key={i} className="query-match" title={count + (count === 1 ? ' occurrence' : ' occurrences') + ' in abstract'}>{word}</mark> : word
+    })}
+  </p>
 }
 
-function Results({ options, staff, onChange, reset }: { options: SearchOptions; staff: boolean; onChange: (options: SearchOptions) => void; reset: () => void }) {
+export function PublicationInfo({ date, type, venue }: Pick<Paper, 'date' | 'type' | 'venue'>) {
+  return <>
+    {date && <strong>{date.slice(0, 4)}</strong>}
+    {[type, venue].filter(Boolean).join(' · ')}
+  </>
+}
+
+type PaperResultProps = {
+  paper: Paper
+  index: number
+  href: string
+  query: string
+  open: boolean
+  toggleAbstract: () => void
+  metadata?: ReactNode
+  status?: ReactNode
+  actions?: ReactNode
+}
+
+export function PaperResult({ paper, index, href, query, open, toggleAbstract, metadata, status, actions }: PaperResultProps) {
+  const source = arxivLink(paper)
+  const category = paper.categories?.trim().split(/\s+/)[0]
+  const abstractId = 'result-abstract-' + paper.id
+  const [citing, setCiting] = useState<boolean>()
+  return <article className="paper-result" style={{ '--result-order': Math.min(index, 5) } as CSSProperties}>
+    <div className="result-top">
+      <div>
+        <div className="metadata">
+          {metadata ?? <PublicationInfo {...paper} />}
+          {category && <Badge>{category}</Badge>}
+        </div>
+        <h2><Link href={source || href}>{paper.title}</Link>
+          <button className="abstract-toggle" aria-expanded={open} aria-controls={abstractId}
+            aria-label={(open ? 'Collapse' : 'Expand') + ' abstract for ' + paper.title} onClick={toggleAbstract}>
+            <ChevronDown size={18} aria-hidden="true" />
+          </button>
+        </h2>
+      </div>
+    </div>
+    {paper.authors && <p className="result-authors">{paper.authors}</p>}
+    <AbstractPreview id={abstractId} text={paper.abstract || paper.snippet || 'Abstract unavailable.'} query={query} open={open} />
+    <div className="result-actions row">
+      {source && <a className="result-action" href={source}><Icon name="external" size={16} />arXiv</a>}
+      <button type="button" className="result-action" onClick={() => setCiting(true)}><Icon name="cite" size={16} />Cite</button>
+      {status ?? (query && <MatchDetails paper={paper} query={query} />)}
+    </div>
+    {actions}
+    {citing !== undefined && <Citation paper={paper} open={citing} close={() => setCiting(false)} />}
+  </article>
+}
+
+function Results({ options, onChange, reset }: { options: SearchOptions; onChange: (options: SearchOptions) => void; reset: () => void }) {
   const location = searchLink(options)
   const [loaded, setLoaded] = useState<{ key: string; data: ResultSet }>()
   const [retry, setRetry] = useState(0)
   const [failure, setFailure] = useState<{ key: string; message: string }>()
+  const [expanded, setExpanded] = useState<Set<Paper['id']>>(() => new Set())
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [citing, setCiting] = useState<{ paper: Paper; open: boolean }>()
-  const [saved, setSaved] = useState(() => readStore<string[]>('arxiv-saved', []))
   const heading = useRef<HTMLHeadingElement>(null)
   const restoreHeading = useRef(false)
   const stateKey = location + ':' + retry
@@ -197,7 +283,9 @@ function Results({ options, staff, onChange, reset }: { options: SearchOptions; 
   useEffect(() => {
     const controller = new AbortController()
     const showResults = (result: ResultSet) => {
-      if (!controller.signal.aborted) setLoaded({ key: stateKey, data: result })
+      if (controller.signal.aborted) return
+      setExpanded(new Set())
+      setLoaded({ key: stateKey, data: result })
     }
     runSearch(options, controller.signal).then(showResults).catch(err => {
       if (!controller.signal.aborted) setFailure({ key: stateKey, message: String(err.message ?? err) })
@@ -215,26 +303,21 @@ function Results({ options, staff, onChange, reset }: { options: SearchOptions; 
   const clear = (focusHeading = false) => { restoreHeading.current = focusHeading; update({ filters: {} }) }
   const pageCount = Math.ceil((data?.total ?? 0) / pageSize)
   const filterCount = filterKeys.filter(key => options.filters[key]).length
-  const recognized = new Set(data?.results.flatMap(paper => matchTerms(options.query, paper.title + ' ' + (paper.snippet || paper.abstract || '')))).size
+  const termCount = new Set(words(options.query)).size
+  const recognized = new Set(data?.results.flatMap(paper => matchTerms(options.query, paper.title + ' ' + (paper.abstract || paper.snippet || '')))).size
 
-  function toggleSave(paper: Paper) {
-    const id = String(paper.id)
-    const next = saved.includes(id) ? saved.filter(item => item !== id) : [...saved, id]
-    setSaved(next)
-    writeStore('arxiv-saved', next)
-  }
   return <div className="results">
-    {staff && data && <div className="query-run row between">
-      <div className="row"><strong>{options.mode === 'keyword' ? 'Keyword' : 'Meaning'} run</strong>
-        <span>{Math.round(data.elapsed)} ms {data.demo ? 'demo' : 'request'}</span>
-        <span>{recognized} of {new Set(words(options.query)).size} terms in visible results</span></div>
-    </div>}
     <section aria-label="Search results">
       <header className="result-summary">
         <div className="result-summary-main">
           <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? <><strong>{data.total} {data.total === 1 ? 'result' : 'results'}</strong>
-            {options.query && <> for “{options.query}”</>}</> : error ? 'Search results' : 'Searching papers…'}</h2>
-          <div className="row result-settings"><label className="sort">Sort by <NativeSelect value={options.sort} onChange={e => update({ sort: e.target.value as Sort })}>
+            {options.query && <span> for “{options.query}”</span>}</> : error ? 'Search results' : 'Searching papers…'}</h2>
+          {data && <div className="query-run">
+            <span>{options.mode === 'keyword' ? 'Keyword' : 'Meaning'}</span>
+            <span>{Math.round(data.elapsed)} ms{data.demo ? ' demo' : ''}</span>
+            {termCount > 0 && <span title="Terms found in titles and abstracts on this page">{recognized}/{termCount} {termCount === 1 ? 'term' : 'terms'}</span>}
+          </div>}
+          <div className="row result-settings"><label className="sort">Sort by<NativeSelect aria-label="Sort by" value={options.sort} onChange={e => update({ sort: e.target.value as Sort })}>
             {Object.entries(sortOptions).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
           </NativeSelect></label>
           <Button type="button" variant="outline" className="filter-trigger" aria-label={filterCount ? 'Filters, ' + filterCount + ' active' : 'Filters'}
@@ -256,31 +339,18 @@ function Results({ options, staff, onChange, reset }: { options: SearchOptions; 
       </div>}
       {data?.results.map((paper, index) => {
         const href = paperLink(paper, location)
-        const isPage = href.startsWith('/page/')
-        const categories = paper.categories?.split(/\s+/).filter(Boolean)
-        const bookmarked = saved.includes(String(paper.id))
-        return <article className="paper-result" key={paper.id} style={{ '--result-order': Math.min(index, 5) } as CSSProperties}>
-          <div className="result-top">
-            <div>
-              <div className="metadata">{paper.date && <strong>{paper.date.slice(0, 4)}</strong>}
-                {[paper.type, paper.venue].filter(Boolean).join(' · ')}
-                {categories?.[0] && <Badge>{categories[0]}</Badge>}</div>
-              <h2><Link href={href}>{paper.title}</Link></h2>
-            </div>
-            <Tooltip content={bookmarked ? 'Remove saved paper' : 'Save paper'}>
-              <Button type="button" variant="ghost" size="icon" className="bookmark"
-                aria-label={bookmarked ? 'Remove saved paper' : 'Save paper'} aria-pressed={bookmarked}
-                onClick={() => toggleSave(paper)}><Icon name="bookmark" /></Button>
-            </Tooltip>
-          </div>
-          {paper.authors && <p className="result-authors">{paper.authors}</p>}
-          <p className="snippet">{staff ? <MatchExcerpt query={options.query} text={paper.snippet || paper.abstract || ''} /> : paper.snippet || paper.abstract}</p>
-          <div className="result-actions row">
-            <Link href={href}><Icon name="external" size={16} />{isPage ? 'Read page' : 'Paper'}</Link>
-            {!isPage && <Button variant="ghost" onClick={() => setCiting({ paper, open: true })}><Icon name="cite" size={16} />Cite</Button>}
-            {staff && <MatchDetails paper={paper} query={options.query} />}
-          </div>
-        </article>
+        const open = expanded.has(paper.id)
+        function toggleAbstract() {
+          const next = new Set(expanded)
+          if (open) next.delete(paper.id)
+          else {
+            next.add(paper.id)
+            if (!String(paper.id).startsWith('demo-')) writeApi('/pages/' + paper.id + '/views', 'POST').catch(() => {})
+          }
+          setExpanded(next)
+        }
+        return <PaperResult key={paper.id} paper={paper} index={index} href={href}
+          query={options.query} open={open} toggleAbstract={toggleAbstract} />
       })}
       {data && data.total > 0 && !data.results.length && <div className="empty"><h2>No papers on this page</h2>
         <Button variant="outline" onClick={() => update({ page: 1 })}>Go to first page</Button>
@@ -296,6 +366,5 @@ function Results({ options, staff, onChange, reset }: { options: SearchOptions; 
     <footer className="results-footer"><Button variant="ghost" onClick={reset}><Icon name="back" size={16} />Back to search</Button></footer>
     <SearchFilters options={options} open={filtersOpen} close={() => setFiltersOpen(false)}
       apply={filters => { setFiltersOpen(false); update({ filters }) }} />
-    {citing && <Citation paper={citing.paper} open={citing.open} close={() => setCiting({ ...citing, open: false })} />}
   </div>
 }

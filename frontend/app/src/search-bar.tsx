@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react'
+import { CornerDownLeft, Search } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Input } from './components/controls'
 import { Tooltip } from './components/tooltip'
@@ -17,23 +17,45 @@ export function SearchBar(props: BarProps) {
   const bar = useRef<HTMLFormElement>(null)
   useLayoutEffect(() => connectBars(bar.current!), [])
 
-  const [suggestions, setSuggestions] = useState<string[]>([])
+  const [matches, setMatches] = useState<{ prefix: string; items: string[] }>()
+  const [active, setActive] = useState(-1)
+  const [listening, setListening] = useState(false)
   const suggestionsId = useId()
+  const prefix = value.trimStart().replace(/\s+/g, ' ')
+  const eligible = !props.staff && listening && prefix !== query && /\p{L}{2}$/u.test(prefix)
+  const items = eligible && matches?.prefix === prefix ? matches.items : []
+  const open = items.length > 0
+
   useEffect(() => {
-    if (props.staff) return
+    if (!eligible) return
     const controller = new AbortController()
-    const prefix = value.trim()
-    if (prefix.length < 2 || /\s/.test(prefix) || prefix === query) return
-    const timer = window.setTimeout(() => {
-      getApi<{ suggestions: string[] }>('/suggest?' + new URLSearchParams({ prefix }), controller.signal)
-        .then(data => setSuggestions(data.suggestions)).catch(() => {})
-    }, 160)
+    const timer = window.setTimeout(async () => {
+      try {
+        const data = await getApi<{ suggestions: string[] }>('/suggest?' + new URLSearchParams({ prefix }), controller.signal)
+        if (controller.signal.aborted) return
+        const items = data.suggestions.filter(item => item.toLowerCase() !== prefix.toLowerCase())
+        setMatches({prefix, items})
+      } catch {
+        // Suggestions are optional. Keep manual submission available offline.
+        if (!controller.signal.aborted) setMatches(undefined)
+      }
+    }, 130)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [value, query, props.staff])
+  }, [eligible, prefix])
+
+  function dismiss() {
+    setListening(false)
+    setActive(-1)
+  }
+
+  function search(text: string) {
+    dismiss()
+    if (!props.staff) props.onSubmit(text)
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
-    setSuggestions([])
-    if (!props.staff) props.onSubmit(value.trim())
+    search(items[active] ?? value.trim())
   }
   return <form ref={bar} className="search-bar" data-staff={!!props.staff} role="search" onSubmit={submit}>
     {props.staff ? <Search className="index-icon" size={19} aria-hidden="true"/> : <>
@@ -47,10 +69,37 @@ export function SearchBar(props: BarProps) {
     </div>
     <span aria-hidden="true" className="mode-divider" />
     </>}
-    <Input type={props.staff ? 'search' : 'text'} aria-label={props.staff ? 'Search index' : 'Search papers'} placeholder={props.staff ? 'Search titles, authors or arXiv IDs' : mode === 'keyword' ? 'Search papers' : 'Describe a topic'} value={value} list={props.staff ? undefined : suggestionsId}
-      onChange={event => { onValue(event.target.value); setSuggestions([]) }} />
+    <Input type={props.staff ? 'search' : 'text'} aria-label={props.staff ? 'Search index' : 'Search papers'}
+      placeholder={props.staff ? 'Search titles, authors or arXiv IDs' : mode === 'keyword' ? 'Search papers' : 'Describe a topic'}
+      value={value} autoComplete="off"
+      {...(!props.staff && {
+        role: 'combobox', 'aria-autocomplete': 'list' as const, 'aria-expanded': open,
+        'aria-controls': open ? suggestionsId : undefined,
+        'aria-activedescendant': items[active] ? suggestionsId + '-' + active : undefined,
+      })}
+      onChange={event => { onValue(event.target.value); setActive(-1); setListening(true) }}
+      onFocus={() => setListening(true)} onBlur={dismiss}
+      onKeyDown={event => {
+        if (props.staff || event.nativeEvent.isComposing) return
+        if (event.key === 'Escape') { dismiss(); return }
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+        event.preventDefault()
+        setListening(true)
+        if (!items.length) return
+        const next = event.key === 'ArrowDown' ? (active + 1) % items.length : active <= 0 ? items.length - 1 : active - 1
+        setActive(next)
+        document.getElementById(suggestionsId + '-' + next)?.scrollIntoView({block: 'nearest'})
+      }} />
     {!props.staff && <>
-    <datalist id={suggestionsId}>{suggestions.map(item => <option value={item} key={item} />)}</datalist>
+    {open && <ul id={suggestionsId} className="suggestions" role="listbox" aria-label="Search suggestions">
+      {items.map((item, index) => <li key={item} id={suggestionsId + '-' + index} role="option"
+        aria-selected={active === index} onMouseDown={event => event.preventDefault()}
+        onClick={() => search(item)}>
+        <Search size={16} aria-hidden="true"/>
+        <span>{item.slice(0, prefix.length)}<strong>{item.slice(prefix.length)}</strong></span>
+        <CornerDownLeft size={15} aria-hidden="true"/>
+      </li>)}
+    </ul>}
     <Button size="icon" className="search-submit" aria-label="Submit search" type="submit"><Icon name="arrow" size={21} /></Button>
     </>}
   </form>

@@ -1,5 +1,5 @@
-import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Clock3, FilePenLine, History, KeyRound, LibraryBig, LogOut, Pencil, Plus, Search, Star, Trash2, TrendingUp, Upload } from 'lucide-react'
-import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, FilePenLine, History, KeyRound, LibraryBig, LogOut, Pencil, Plus, Search, Star, Trash2, TrendingUp, Upload } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Input } from './components/controls'
 import { Link } from './Link'
 import { getApi, writeApi } from './api'
@@ -9,6 +9,8 @@ import { useLocation } from './navigation'
 import { PageEditor } from './page-editor'
 import { ImportPages } from './page-import'
 import { SearchBar } from './search-bar'
+import type { Paper } from './data'
+import { PaperResult, PublicationInfo } from './search'
 import './staff.css'
 
 const sections = [
@@ -22,6 +24,32 @@ const sections = [
 
 function activity(id: string, action: string) {
   return writeApi<{pinned: string[]}>('/staff/pages/' + id + '/activity', 'POST', {action})
+}
+
+function StaffPublication({ item, edited }: { item: Page; edited: boolean }) {
+  const anchor = useRef<HTMLSpanElement>(null)
+  const [info, setInfo] = useState<Pick<Paper, 'venue' | 'type'>>()
+
+  useEffect(() => {
+    if (item.status !== 'Published') return
+    const controller = new AbortController()
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      getApi<Paper>('/paper/' + item.id, controller.signal)
+        .then(({ type, venue }) => setInfo({ type, venue }))
+        .catch(() => { /* Keep the source from the staff list if unavailable. */ })
+    }, { rootMargin: '300px' })
+    observer.observe(anchor.current!)
+    return () => { observer.disconnect(); controller.abort() }
+  }, [item.id, item.status])
+
+  return <>
+    <span ref={anchor} className="staff-publication">
+      <PublicationInfo date={item.date} type={info?.type} venue={info?.venue || (item.arxiv ? 'arXiv' : '')} />
+    </span>
+    {edited && item.updatedAt && <span>Edited {item.updatedAt.slice(0, 10)}</span>}
+  </>
 }
 
 function PasswordForm() {
@@ -172,33 +200,30 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
           <Button variant="ghost" size="icon" aria-label="Next page" disabled={pending || number >= last} onClick={() => changePage(number+1)}><ChevronRight size={18}/></Button>
         </header>
         {!pending && !pages.length && !error && <p className="staff-empty">{filter ? 'No matches in this view.' : empty}</p>}
-        {pages.map(item => {
+        {pages.map((item, index) => {
           const expanded = selected === item.id
           const starred = library?.pinned.includes(item.id)
-          return <article key={item.id} className="paper-result staff-result">
-            <div className="staff-record">
-              <div className="metadata">
-                <span className="page-status" data-published={item.status === 'Published'}>{item.status}</span>
-                {item.categories && <span>{item.categories.split(' ')[0]}</span>}
-                <span>{(view === 'edited' ? item.updatedAt : item.date)?.slice(0,10)}</span>
-                <span>{item.views} {item.views === 1 ? 'view' : 'views'}</span>
-              </div>
-              <h2><button aria-expanded={expanded} aria-controls={'abstract-' + item.id} onClick={() => {
-                setSelected(expanded ? '' : item.id)
-                if (!expanded) activity(item.id, 'open').catch(err => setError(err.message))
-              }}>{item.title}<ChevronDown size={17}/></button></h2>
-              <p className="result-authors">{item.authors}</p>
-            </div>
-            <div className="staff-actions">
-              <Button variant="ghost" size="icon" disabled={busy} aria-label={starred ? 'Unstar' : 'Star'} aria-pressed={!!starred} onClick={() => update(starred ? 'unpin' : 'pin', item.id)}><Star size={17} fill={starred ? 'currentColor' : 'none'}/></Button>
-              <Button asChild variant="ghost" size="icon"><Link aria-label="Edit metadata" href={'/staff/pages/' + item.id + '?view=' + view}><Pencil size={16}/></Link></Button>
+          const editor = '/staff/pages/' + item.id + '?view=' + view
+          return <PaperResult key={item.id} paper={item} index={index} query={filter} href={editor}
+            open={expanded} toggleAbstract={() => {
+              setSelected(expanded ? '' : item.id)
+              if (!expanded) activity(item.id, 'open').catch(err => setError(err.message))
+            }}
+            metadata={<StaffPublication item={item} edited={view === 'edited'} />}
+            status={<div className="staff-result-status">
+              <span>{item.views.toLocaleString()} {item.views === 1 ? 'view' : 'views'}</span>
+              <span className="page-status" data-published={item.status === 'Published'}>{item.status}</span>
+            </div>}
+            actions={<div className="staff-actions">
+              <Button className="staff-star" variant="ghost" size="icon" disabled={busy}
+                aria-label={starred ? 'Unstar' : 'Star'} aria-pressed={!!starred}
+                onClick={() => update(starred ? 'unpin' : 'pin', item.id)}>
+                <Star size={17} fill={starred ? 'currentColor' : 'none'}/>
+              </Button>
+              <Button asChild variant="ghost" size="icon"><Link aria-label="Edit metadata" href={editor}><Pencil size={16}/></Link></Button>
               <Button variant="ghost" size="icon" aria-label="Remove from index" onClick={() => setRemoving(item)}><Trash2 size={16}/></Button>
-            </div>
-            <div id={'abstract-' + item.id} hidden={!expanded} className="inline-abstract">
-              <h3>Abstract</h3><p>{item.abstract}</p>
-              {item.arxiv && <a href={'https://arxiv.org/abs/' + item.arxiv} target="_blank" rel="noreferrer">arXiv:{item.arxiv} <ArrowUpRight size={15}/></a>}
-            </div>
-          </article>
+            </div>}
+          />
         })}
         {last > 1 && <footer className="row between">
           <Button variant="outline" disabled={pending || number === 1} onClick={() => changePage(number-1)}>Previous</Button>

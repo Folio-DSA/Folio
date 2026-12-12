@@ -12,7 +12,6 @@ const icons = {
   close: 'm6 6 12 12M18 6 6 18',
   chevron: 'm6 9 6 6 6-6',
   external: 'M13 4h7v7m0-7-9 9m-1-7H5v14h14v-5',
-  bookmark: 'M6 4h12v16l-6-4-6 4V4Z',
   cite: 'M5 10h5v6H4v-5c0-3 2-5 4-6m7 5h5v6h-6v-5c0-3 2-5 4-6',
   file: 'M6 3h8l4 4v14H6V3Zm8 0v5h4M9 12h6m-6 4h6',
   subject: 'M4 8h7l2 3h7v9H4V8Zm2-4h12v4',
