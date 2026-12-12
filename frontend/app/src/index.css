@@ -203,3 +203,5 @@ textarea { line-height: 1.55; }
   background: var(--selection);
   mask: url('/folio.svg') center / contain no-repeat;
 }
+
+.paper-math { font-size: 1.15em; line-height: 1.2; display: inline-flex; align-items: baseline; max-width: 100%; overflow-x: auto; vertical-align: baseline; letter-spacing: normal; }

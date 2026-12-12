@@ -1,3 +1,4 @@
+import { PaperText } from './paper-text'
 import { ArrowUpRight, CalendarDays, Copy, Tag } from 'lucide-react'
 import { Button } from './components/controls'
 import { useEffect, useState } from 'react'
@@ -31,14 +32,14 @@ function PaperReader({ paper, back }: { paper: Paper; back: string }) {
           {paper.type && <span><Icon name="file" size={15} />{paper.type}</span>}
           {paper.date && <span><CalendarDays size={14} />Date <time dateTime={paper.date}>{dateLabel}</time></span>}
         </div>
-        <h1>{paper.title}</h1>
+        <h1><PaperText text={paper.title} /></h1>
         {paper.authors && <p className="authors">By {paper.authors.split(',').map((name, index, people) =>
           <span key={index}><strong>{name.trim()}</strong>{index < people.length - 1 ? ', ' : ''}</span>)}</p>}
         <div className="row metadata">{paper.arxiv && <span>arXiv {paper.arxiv}</span>}{paper.doi && <span>DOI {paper.doi}</span>}{paper.license && <span>License {paper.license}</span>}</div>
       </div>
     </div>
     <article className="reader-body reader-width"><section>
-      <h2>Abstract</h2><p>{paper.abstract || 'Abstract unavailable.'}</p>
+      <h2>Abstract</h2><p><PaperText text={paper.abstract || 'Abstract unavailable.'} /></p>
     </section></article>
     <Citation paper={paper} open={citing} close={() => setCiting(false)} />
   </>

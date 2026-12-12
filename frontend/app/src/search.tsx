@@ -1,3 +1,4 @@
+import { PaperText } from './paper-text'
 import { Atom, BrainCircuit, ChevronDown, Network, Orbit } from 'lucide-react'
 import { Badge, Button, NativeSelect, Textarea } from './components/controls'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -203,17 +204,16 @@ function AbstractPreview({ id, text, query, open }: { id: string; text: string; 
   }, [open])
 
   const terms = new Set(words(query).map(stem))
-  if (!terms.size) return <p className="snippet abstract-preview" ref={preview} id={id}>{text}</p>
-  const parts = text.split(/([\p{L}\p{N}]+)/gu)
+  if (!terms.size) return <p className="snippet abstract-preview" ref={preview} id={id}><PaperText text={text} /></p>
   const counts = new Map<string, number>()
   for (const word of words(text)) {
     if (terms.has(stem(word))) counts.set(word, (counts.get(word) ?? 0) + 1)
   }
   return <p className="snippet abstract-preview" ref={preview} id={id}>
-    {parts.map((word, i) => {
+    <PaperText text={text} renderText={part => part.split(/([\p{L}\p{N}]+)/gu).map((word, i) => {
       const count = counts.get(word.toLowerCase())
       return count ? <mark key={i} className="query-match" title={count + (count === 1 ? ' occurrence' : ' occurrences') + ' in abstract'}>{word}</mark> : word
-    })}
+    })} />
   </p>
 }
 
@@ -248,7 +248,7 @@ export function PaperResult({ paper, index, href, query, open, toggleAbstract, m
           {metadata ?? <PublicationInfo {...paper} />}
           {category && <Badge>{category}</Badge>}
         </div>
-        <h2><Link href={source || href}>{paper.title}</Link>
+        <h2><Link href={source || href}><PaperText text={paper.title} /></Link>
           <button className="abstract-toggle" aria-expanded={open} aria-controls={abstractId}
             aria-label={(open ? 'Collapse' : 'Expand') + ' abstract for ' + paper.title} onClick={toggleAbstract}>
             <ChevronDown size={18} aria-hidden="true" />
