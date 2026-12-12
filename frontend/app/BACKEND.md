@@ -1,30 +1,41 @@
-# Backend inventory
+# Folio API
 
-This inventory covers the public search and reader and the staff workspace. Paths below are relative to FastAPI. In the browser, the default base is `/api`.
+Paths below are relative to Django. The browser uses the same-origin /api proxy. Endpoints have no trailing slash except Django admin.
 
-## 1. Replace the public fixtures
+## Search and reader
 
-| UI capability | Current behavior | Backend work and acceptance criteria |
-| --- | --- | --- |
-| Keyword search and pagination | `GET /search?q=&mode=&page=` returns the same 35 fixture papers for every valid query. | Connect the existing `SearchEngine` and configured index. Keep `{ total, page, results }`, stable ordering across requests, and the current page size of 10 unless the client and server agree on a replacement. Return an accurate pre-pagination total and an empty list for zero matches. Include IDs, titles, snippets, scores, and enough display metadata (authors, date, categories, venue, type) to remove the current extra paper request for every result. Score ordering is currently based on term frequency in the engine. |
-| Suggestions | `GET /suggest?prefix=` matches a static word list. The UI sends single-token prefixes. | Use the indexed vocabulary, normalize prefixes the same way as search, and return a bounded `{ suggestions: string[] }` list. Support empty results. |
-| Paper and citation | `GET /paper/{paper_id}` looks up numeric fixtures. The reader constructs links from arXiv IDs where available. | Read indexed metadata by stable ID and return 404 for unknown IDs. Include title, abstract, authors, categories, date, and available arXiv ID, DOI, license, access, type, venue, and PDF/original URLs. Return ordered `sections: { title, body }[]` when full text is available. Decide how external IDs are exposed alongside the numeric route. |
-| Subject browsing, filters, and sorting | The browser demo handles blank-query browsing, subject selection, filters, and non-relevance sorting. | Agree on query parameters for subject, author, venue, access, type, publication year and bounds, and sort. Apply conditions before counting and pagination and add a deterministic tie-breaker to every sort. The filter editor needs a match count for draft filters before the user applies them. Return the same total as the full search for those conditions. Allow subject-only requests without requiring a textual query. Use a subject taxonomy with stable display labels and codes. |
-| Meaning search | The API accepts `mode=semantic` and returns the keyword fixtures. The browser demo uses related terms. | Connect a semantic retrieval index and define score, sorting, and filter behavior for semantic results. Report service unavailability explicitly so it can be reflected in the UI. |
+- GET /search accepts q, mode, page, sort, subject, author, venue, type, access, year, yearMatch and endYear. A blank query browses the corpus. Search returns total, page and up to ten results, each with paper metadata, id, title, abstract, snippet and score. Base IDs are numeric. Workspace additions use UUIDs.
+- Sort by relevance, title, newest or oldest. Year comparisons before, after and between are inclusive. Where only update_date is available it supplies the displayed date and filter year. Page dates reflect edits.
+- GET /search/count returns total using the same conditions. GET /subjects lists code and label pairs.
+- GET /paper/{id} returns metadata and an abstract. Result titles link to the source on arXiv. No PDF or paper body is retrieved.
+- GET /suggest and mode=semantic retain existing engine support. Meaning search requires separately built vectors. Published workspace additions participate in keyword search.
+- POST /add accepts an arXiv abstract link in the url field for staff with a writable barrel index. Run one Django worker for dynamic paper writes. Restart after offline index replacement.
 
-## 2. Connect staff actions and data
+## Staff access
 
-Proposed route names are open for review. Existing staff behavior is local to the current browser tab.
+Create users and assign the Staff group in Django admin. Superusers also have access. No invitations or email setup are required.
 
-| UI capability | Backend contract needed |
-| --- | --- |
-| Staff access | Authenticate staff and enforce authorization for every page operation. Use Django admin for account management. |
-| Pages | List, search, create, edit, and delete pages with stable IDs, titles, text, and draft or published status. Update the search index on publication, edits, unpublishing, and deletion. |
-| Page details | Return last edit timestamps and aggregate public view counts. Record published reader opens separately from editor visits. |
-| Bulk import | Validate the batch and report errors by file and record. Reject duplicate titles and invalid fields before writing. Keep retries safe and report indexing failures. |
+1. GET /auth/session returns authenticated, username, admin and csrf. Keep cookies and send csrf as X-CSRFToken for writes including login.
+2. POST /auth/login accepts username and password. Refresh the token after login.
+3. POST /auth/change-password accepts old_password, new_password1 and new_password2.
+4. POST /auth/logout ends the session.
 
-## 3. Agree on integration behavior
+## Staff index
 
-- Standardize error responses for invalid filters, unavailable services, expired staff sessions, unknown records, and write conflicts. Keep UI loading, zero results, errors, and demo fixtures distinguishable.
-- Document deployment routing, index path and lifecycle, request limits, and same-origin session handling. Support CORS only where the deployment uses a separate API origin.
-- Bookmarks currently live in browser storage. A saved-papers API is optional if users need account-based or cross-device saves. Citation formatting and clipboard actions work in the browser with paper metadata.
+- GET /staff/pages supports q (title, author or arXiv ID), page (1-based), and view (all, recent, pinned, edited, drafts or popular). Each result includes metadata and an abstract. Pages contain up to 20 results.
+- POST /staff/pages/{id}/activity accepts action open, pin or unpin. Personal history keeps 50 distinct items. POST /pages/{id}/views counts public abstract opens separately.
+- GET /staff/pages/{id} returns an editable paper. Pass its version in PATCH or DELETE. PATCH accepts title, abstract and status (Draft or Published).
+- POST /staff/pages/import takes JSON with urls (1–25 arXiv abstract links) and optional status. Provide a fresh Idempotency-Key per batch and reuse it for retries. The server validates IDs, rejects duplicates, retrieves only Atom metadata from the arXiv API, and writes the batch atomically. Version suffixes resolve to the latest version.
+
+Invalid input returns 400, missing staff sessions 401, forbidden actions and CSRF failures 403, unknown records 404, write conflicts 409 and unavailable indexes 503. When a page write returns 503 with saved data, the content file was saved. Reload before editing. Search retries stale index builds automatically. Operators can run python manage.py rebuild_page_index.
+
+## Deployment
+
+Set DJANGO_DEBUG=0 and provide DJANGO_SECRET_KEY, DJANGO_ALLOWED_HOSTS and, where needed, DJANGO_TRUSTED_ORIGINS (comma-separated origins). Use HTTPS, preserve the host and serve collected static files under /static/. Development allows Vite on port 5173. Configure persistent writable storage for SQLITE_PATH, PAGE_INDEX_DIR and INDEX_DIR. The default paper index is index/full when present, otherwise index/mini.
+
+
+## File storage
+
+The active paper index supplies the base records. Its workspace/ directory holds content.json (paper metadata, abstracts, overrides, deletion markers and import receipts), staff-{id}.json (personal history and stars), views.json (reader counts) and published.json (derived keyword postings). Keep this directory with the corresponding index when backing up or rebuilding. Numeric document IDs must keep the same mapping. PAGE_INDEX_DIR can override the workspace location. File locking requires a POSIX filesystem.
+
+Edits preserve original paper metadata and IDs. Drafts and deleted items are excluded from public retrieval. Keyword search uses the updated title and abstract. The optional semantic index does not embed overrides, and autocomplete still uses the base vocabulary. Stop the previous app before migrating. Migration 0002 exports existing SQLite page data and import receipts to the active workspace before dropping those tables. Legacy standalone pages without arXiv IDs stay archived outside public retrieval.

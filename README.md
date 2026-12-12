@@ -1,17 +1,17 @@
 # Search_Engine
 
 A file-based search engine over a 60,000-paper subset of the arXiv metadata dataset,
-built for CS-250 Data Structures & Algorithms. No databases — every index is stored in
-binary files on disk.
+built for CS-250 Data Structures & Algorithms. Paper search uses binary files on disk. Django uses SQLite for staff authentication, sessions and administrative system tables. All searchable content, edits, drafts, view counts and import receipts live in files.
 
 ---
 
 ## Repository layout
 
 ```
-app/            FastAPI web server (/search, /suggest, /paper/{id}, /add)
+apps/           Django REST Framework views for search, staff and arXiv imports
+config/         Django settings and URL routes
 engine/         Core library (tokenizer, lexicon, forward/inverted/barrels/delta, ranking, trie, semantic)
-frontend/       React + Vite UI (proxies /api to FastAPI on port 8000)
+frontend/       React + Vite UI (proxies /api to Django on port 8000)
 scripts/        Build, merge, benchmark, and verification scripts
 tests/          Unit and integration tests
 data/subset/    60 k-paper arXiv JSONL subset (committed)
@@ -113,7 +113,7 @@ Semantic search in the app uses `engine/semantic.py` (build with `build_glove_su
 ### 1 — Install Python dependencies
 
 ```bash
-pip install fastapi uvicorn pydantic numpy pytest httpx
+python3 -m pip install -r requirements.txt
 ```
 
 ### 2 — Build the full index, barrels, and (optional) semantic vectors
@@ -135,17 +135,23 @@ python3 scripts/build_docvecs.py --index-dir index/full
 
 > If `index/full/` is not present, the server automatically falls back to `index/mini/`. You can also override the path with `INDEX_DIR=index/mini`.
 
-### 3 — Start the FastAPI backend (port 8000)
+### 3 — Start the Django backend (port 8000)
 
 ```bash
-python3 -m uvicorn app.main:app --port 8000
+python3 manage.py migrate
+python3 manage.py createsuperuser
+python3 manage.py runserver 8000
 ```
 
-Available endpoints:
+Open http://127.0.0.1:8000/admin/ as the superuser. Under Users, create a username and password, assign the **Staff** group and save. Leave the Django “Staff status” and “Superuser status” boxes unchecked for ordinary editors. Give credentials to the user directly. Administrators reset passwords in Django admin. No email service is used.
+
+See [the API contract](frontend/app/BACKEND.md) for session handling, arXiv imports and filters.
+
+Available search endpoints
 - `GET /search?q=<query>&mode=keyword|semantic&page=1`
 - `GET /suggest?prefix=<text>`
 - `GET /paper/{paper_id}`
-- `POST /add` with JSON `{"title": "...", "abstract": "...", "authors": "..."}`
+- `POST /add` requires a staff session, CSRF token and JSON `{"url": "https://arxiv.org/abs/1706.03762"}`
 
 ### 4 — Start the React frontend (port 5173)
 
@@ -162,6 +168,9 @@ Open `http://localhost:5173` in your browser (Vite proxies `/api/*` to `http://1
 ### 5 — Maintenance & Benchmarks
 
 ```bash
+# Rebuild the workspace keyword index from the workspace files
+python3 manage.py rebuild_page_index
+
 # Fold dynamically added papers (/add) back into the main inverted index & barrels
 python3 scripts/merge_delta.py --index-dir index/full
 
