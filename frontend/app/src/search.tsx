@@ -261,11 +261,25 @@ export function PaperResult({ paper, index, href, query, open, toggleAbstract, m
     <div className="result-actions row">
       {source && <a className="result-action" href={source}><Icon name="external" size={16} />arXiv</a>}
       <button type="button" className="result-action" onClick={() => setCiting(true)}><Icon name="cite" size={16} />Cite</button>
-      {status ?? (query && <MatchDetails paper={paper} query={query} />)}
+      {status}
+      {query && <MatchDetails paper={paper} query={query} />}
     </div>
     {actions}
     {citing !== undefined && <Citation paper={paper} open={citing} close={() => setCiting(false)} />}
   </article>
+}
+
+export function QueryRun({ query, mode, results, elapsed, demo }: {
+  query: string; mode: Mode; results: Paper[]; elapsed: number; demo?: boolean
+}) {
+  const termCount = new Set(words(query)).size
+  const recognized = new Set(results.flatMap(paper => matchTerms(query, paper.title + ' ' + (paper.abstract || paper.snippet || '')))).size
+
+  return <div className="query-run">
+    <span>{mode === 'keyword' ? 'Keyword' : 'Meaning'}</span>
+    <span>{Math.round(elapsed)} ms{demo ? ' demo' : ''}</span>
+    {termCount > 0 && <span title="Terms found in titles and abstracts on this page">{recognized}/{termCount} {termCount === 1 ? 'term' : 'terms'}</span>}
+  </div>
 }
 
 function Results({ options, onChange, reset }: { options: SearchOptions; onChange: (options: SearchOptions) => void; reset: () => void }) {
@@ -303,20 +317,13 @@ function Results({ options, onChange, reset }: { options: SearchOptions; onChang
   const clear = (focusHeading = false) => { restoreHeading.current = focusHeading; update({ filters: {} }) }
   const pageCount = Math.ceil((data?.total ?? 0) / pageSize)
   const filterCount = filterKeys.filter(key => options.filters[key]).length
-  const termCount = new Set(words(options.query)).size
-  const recognized = new Set(data?.results.flatMap(paper => matchTerms(options.query, paper.title + ' ' + (paper.abstract || paper.snippet || '')))).size
-
   return <div className="results">
     <section aria-label="Search results">
       <header className="result-summary">
         <div className="result-summary-main">
           <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? <><strong>{data.total} {data.total === 1 ? 'result' : 'results'}</strong>
             {options.query && <span> for “{options.query}”</span>}</> : error ? 'Search results' : 'Searching papers…'}</h2>
-          {data && <div className="query-run">
-            <span>{options.mode === 'keyword' ? 'Keyword' : 'Meaning'}</span>
-            <span>{Math.round(data.elapsed)} ms{data.demo ? ' demo' : ''}</span>
-            {termCount > 0 && <span title="Terms found in titles and abstracts on this page">{recognized}/{termCount} {termCount === 1 ? 'term' : 'terms'}</span>}
-          </div>}
+          {data && <QueryRun query={options.query} mode={options.mode} {...data} />}
           <div className="row result-settings"><label className="sort">Sort by<NativeSelect aria-label="Sort by" value={options.sort} onChange={e => update({ sort: e.target.value as Sort })}>
             {Object.entries(sortOptions).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
           </NativeSelect></label>

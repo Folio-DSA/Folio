@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, FilePenLine, History, KeyRound, LibraryBig, LogOut, Pencil, Plus, Search, Star, Trash2, TrendingUp, Upload } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, Clock3, Eye, FilePenLine, History, KeyRound, LibraryBig, LogOut, Pencil, Plus, Search, Star, Trash2, TrendingUp, Upload } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Button, Input } from './components/controls'
 import { Link } from './Link'
@@ -9,8 +9,8 @@ import { useLocation } from './navigation'
 import { PageEditor } from './page-editor'
 import { ImportPages } from './page-import'
 import { SearchBar } from './search-bar'
-import type { Paper } from './data'
-import { PaperResult, PublicationInfo } from './search'
+import { pageSize, runSearch, type Mode, type Paper, type ResultSet } from './data'
+import { PaperResult, PublicationInfo, QueryRun } from './search'
 import './staff.css'
 
 const sections = [
@@ -101,7 +101,11 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
   const location = useLocation()
   const params = new URL(location, window.location.origin).searchParams
   const [view, heading, , empty] = sections.find(([key]) => key === params.get('view')) ?? sections[0]
+  const [value, setValue] = useState('')
+  const [mode, setMode] = useState<Mode>('keyword')
   const [filter, setFilter] = useState('')
+  const [ranked, setRanked] = useState<ResultSet>()
+  const [details, setDetails] = useState<Map<string, Page> | undefined>()
   const [number, setNumber] = useState(1)
   const [library, setLibrary] = useState<Library>()
   const [selected, setSelected] = useState('')
@@ -112,31 +116,70 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(true)
   const editing = id || importing
-  const pages = library?.results ?? []
+  const pages = (filter ? ranked?.results : library?.results) ?? []
+  const size = filter ? pageSize : 20
+  const total = (filter ? ranked?.total : library?.total) ?? 0
   useLayoutEffect(() => {
     const tab = document.querySelector<HTMLElement>('.staff-nav [aria-current]')
     if (tab?.parentElement) tab.parentElement.scrollLeft = Math.max(0, tab.offsetLeft - 12)
   }, [view])
-  const last = Math.max(1, Math.ceil((library?.total ?? 0) / 20))
+  const last = Math.max(1, Math.ceil(total / size))
 
   useEffect(() => {
     if (editing) return
     const controller = new AbortController()
     const signal = controller.signal
-    const timer = setTimeout(async () => {
-      const params = new URLSearchParams({ q: filter, page: String(number), view })
+    async function load() {
       try {
-        const data = await getApi<Library>('/staff/pages?' + params, signal)
-        if (!signal.aborted) {
-          setLibrary(data)
-          setNumber(Math.min(number, Math.max(1, Math.ceil(data.total / 20))))
-          setError('')
+        let count: number
+        if (filter) {
+          const hits = await runSearch({ query: filter, mode, page: number, sort: 'relevance', filters: {}, demo: false }, signal)
+          if (signal.aborted) return
+          setDetails(undefined)
+          setRanked(hits)
+          count = hits.total
+        } else {
+          const params = new URLSearchParams({ page: String(number), view })
+          const directory = await getApi<Library>('/staff/pages?' + params, signal)
+          if (signal.aborted) return
+          setLibrary(directory)
+          count = directory.total
         }
-      } catch (err) { if (!signal.aborted) setError((err as Error).message) }
-      finally { if (!signal.aborted) setPending(false) }
-    }, filter ? 200 : 0)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [editing, view, filter, number, revision])
+        setNumber(Math.min(number, Math.max(1, Math.ceil(count / size))))
+        setError('')
+      } catch (err) {
+        if (!signal.aborted) setError((err as Error).message)
+      } finally {
+        if (!signal.aborted) setPending(false)
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [editing, view, filter, mode, number, revision, size])
+
+  // Staff-only fields are independent of search ranking and display.
+  useEffect(() => {
+    if (!ranked) return
+    const controller = new AbortController()
+    const requests = ranked.results.map(paper => getApi<Page>('/staff/pages/' + paper.id, controller.signal))
+    Promise.allSettled(requests).then(rows => {
+      if (controller.signal.aborted) return
+      const records = new Map<string, Page>()
+      for (const row of rows) {
+        if (row.status === 'fulfilled') records.set(row.value.id, row.value)
+      }
+      setDetails(records)
+    })
+    return () => controller.abort()
+  }, [ranked])
+
+  function submit(query: string) {
+    setValue(query)
+    setFilter(query)
+    setError('')
+    changePage(1)
+    refresh(n => n + 1)
+  }
 
   async function update(action: string, key?: string) {
     setBusy(true)
@@ -149,7 +192,7 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
       } else if (key) {
         const data = await activity(key, action)
         setLibrary(current => current && {...current, pinned: data.pinned})
-        if (view === 'pinned') { setSelected(''); refresh(n => n + 1) }
+        if (!filter && view === 'pinned') { setSelected(''); refresh(n => n + 1) }
       }
       setError('')
     } catch (err) { setError((err as Error).message) }
@@ -158,6 +201,7 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
 
   function changePage(n: number) {
     setSelected('')
+    setRanked(undefined)
     setPending(true)
     setNumber(n)
     if (n !== 1 || number !== 1) window.scrollTo(0, 0)
@@ -179,14 +223,16 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
     </main> : <main className="desk">
       <div className="desk-tools">
         <div className="search-field">
-          <SearchBar staff value={filter} onValue={value => { setFilter(value); changePage(1) }}/>
+          <SearchBar staff value={value} query={filter} mode={mode} onSubmit={submit}
+            onValue={text => { if (!text && filter) submit(''); else setValue(text) }}
+            onMode={next => { if (next !== mode) { setMode(next); if (filter) submit(value.trim()) } }} />
         </div>
         <Button asChild variant="outline"><Link href="/staff/import"><Upload size={16}/>Bulk import</Link></Button>
         <Button asChild><Link href="/staff/pages/new"><Plus size={17}/>Add paper</Link></Button>
       </div>
       <nav className="staff-nav" aria-label="Workspace">
         {sections.map(([key, name, Glyph], index) =>
-          <Link key={key} href={'/staff?view=' + key} aria-current={view === key ? 'page' : undefined}>
+          <Link key={key} href={'/staff?view=' + key} onClick={() => { if (filter) submit('') }} aria-current={!filter && view === key ? 'page' : undefined}>
             <Glyph size={16}/>{name}
             {index === 1 && !!library?.drafts && <small>{library.drafts}</small>}
           </Link>)}
@@ -194,34 +240,42 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
       {error && !removing && <Notice error>{error} <Button onClick={() => refresh(n => n+1)}>Retry</Button></Notice>}
       <section aria-label="Index results" aria-busy={pending}>
         <header className="index-summary">
-          <h1>{heading}</h1>
-          <span>{pending ? 'Loading…' : library?.total ? ((number-1)*20+1).toLocaleString() + '–' + ((number-1)*20+pages.length).toLocaleString() + ' of ' + library.total.toLocaleString() : '0 papers'}</span>
+          <h1>{filter ? 'Search results' : heading}</h1>
+          {filter && ranked && <QueryRun query={filter} mode={mode} {...ranked} />}
+          <span>{pending ? 'Loading…' : total ? ((number-1)*size+1).toLocaleString() + '–' + ((number-1)*size+pages.length).toLocaleString() + ' of ' + total.toLocaleString() : '0 papers'}</span>
           <Button variant="ghost" size="icon" aria-label="Previous page" disabled={pending || number === 1} onClick={() => changePage(number-1)}><ChevronLeft size={18}/></Button>
           <Button variant="ghost" size="icon" aria-label="Next page" disabled={pending || number >= last} onClick={() => changePage(number+1)}><ChevronRight size={18}/></Button>
         </header>
-        {!pending && !pages.length && !error && <p className="staff-empty">{filter ? 'No matches in this view.' : empty}</p>}
-        {pages.map((item, index) => {
-          const expanded = selected === item.id
-          const starred = library?.pinned.includes(item.id)
-          const editor = '/staff/pages/' + item.id + '?view=' + view
-          return <PaperResult key={item.id} paper={item} index={index} query={filter} href={editor}
+        {!pending && !pages.length && !error && <p className="staff-empty">{filter ? 'No matching papers.' : empty}</p>}
+        {pages.map((paper, index) => {
+          const key = String(paper.id)
+          const item = filter ? details?.get(key) : library?.results[index]
+          const expanded = selected === key
+          const starred = library?.pinned.includes(key)
+          const editor = '/staff/pages/' + key + '?view=' + view
+          return <PaperResult key={key} paper={paper} index={index} query={filter} href={editor}
             open={expanded} toggleAbstract={() => {
-              setSelected(expanded ? '' : item.id)
-              if (!expanded) activity(item.id, 'open').catch(err => setError(err.message))
+              setSelected(expanded ? '' : key)
+              if (!expanded) activity(key, 'open').catch(err => setError(err.message))
             }}
-            metadata={<StaffPublication item={item} edited={view === 'edited'} />}
+            metadata={!filter && item ? <StaffPublication item={item} edited={view === 'edited'} /> : undefined}
             status={<div className="staff-result-status">
-              <span>{item.views.toLocaleString()} {item.views === 1 ? 'view' : 'views'}</span>
-              <span className="page-status" data-published={item.status === 'Published'}>{item.status}</span>
+              {item ? <>
+                <span><Eye size={15} aria-hidden="true" />{item.views.toLocaleString()} {item.views === 1 ? 'view' : 'views'}</span>
+                <span className="page-status" data-published={item.status === 'Published'}>
+                  {item.status === 'Published' ? <CircleCheck size={15} aria-hidden="true" /> : <FilePenLine size={15} aria-hidden="true" />}
+                  {item.status}
+                </span>
+              </> : details ? 'Staff details unavailable' : 'Loading details…'}
             </div>}
             actions={<div className="staff-actions">
               <Button className="staff-star" variant="ghost" size="icon" disabled={busy}
                 aria-label={starred ? 'Unstar' : 'Star'} aria-pressed={!!starred}
-                onClick={() => update(starred ? 'unpin' : 'pin', item.id)}>
+                onClick={() => update(starred ? 'unpin' : 'pin', key)}>
                 <Star size={17} fill={starred ? 'currentColor' : 'none'}/>
               </Button>
               <Button asChild variant="ghost" size="icon"><Link aria-label="Edit metadata" href={editor}><Pencil size={16}/></Link></Button>
-              <Button variant="ghost" size="icon" aria-label="Remove from index" onClick={() => setRemoving(item)}><Trash2 size={16}/></Button>
+              <Button variant="ghost" size="icon" disabled={!item} aria-label="Remove from index" onClick={() => setRemoving(item)}><Trash2 size={16}/></Button>
             </div>}
           />
         })}

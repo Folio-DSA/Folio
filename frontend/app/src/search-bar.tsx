@@ -5,15 +5,18 @@ import { Tooltip } from './components/tooltip'
 import { getApi, type Mode } from './data'
 import { Icon } from './ui'
 
-type BarProps = { value: string; onValue: (value: string) => void } & (
-  | { staff: true }
-  | { staff?: false; query?: string; mode: Mode; onMode: (mode: Mode) => void; onSubmit: (query: string) => void }
-)
+type BarProps = {
+  staff?: boolean
+  value: string
+  onValue: (value: string) => void
+  query?: string
+  mode: Mode
+  onMode: (mode: Mode) => void
+  onSubmit: (query: string) => void
+}
 
 export function SearchBar(props: BarProps) {
-  const { value, onValue } = props
-  const query = props.staff ? '' : props.query
-  const mode = props.staff ? 'keyword' : props.mode
+  const { value, onValue, query, mode } = props
   const bar = useRef<HTMLFormElement>(null)
   useLayoutEffect(() => connectBars(bar.current!), [])
 
@@ -22,7 +25,7 @@ export function SearchBar(props: BarProps) {
   const [listening, setListening] = useState(false)
   const suggestionsId = useId()
   const prefix = value.trimStart().replace(/\s+/g, ' ')
-  const eligible = !props.staff && listening && prefix !== query && /\p{L}{2}$/u.test(prefix)
+  const eligible = listening && prefix !== query && /\p{L}{2}$/u.test(prefix)
   const items = eligible && matches?.prefix === prefix ? matches.items : []
   const open = items.length > 0
 
@@ -50,7 +53,7 @@ export function SearchBar(props: BarProps) {
 
   function search(text: string) {
     dismiss()
-    if (!props.staff) props.onSubmit(text)
+    props.onSubmit(text)
   }
 
   function submit(event: FormEvent) {
@@ -58,7 +61,6 @@ export function SearchBar(props: BarProps) {
     search(items[active] ?? value.trim())
   }
   return <form ref={bar} className="search-bar" data-staff={!!props.staff} role="search" onSubmit={submit}>
-    {props.staff ? <Search className="index-icon" size={19} aria-hidden="true"/> : <>
     <div className="modes" data-mode={mode} role="group" aria-label="Search mode">
       <Tooltip content="Search by keyword">
         <Button variant="ghost" size="icon" type="button" aria-label="Keyword" aria-pressed={mode === 'keyword'} onClick={() => props.onMode('keyword')}><Icon name="search" size={21} /></Button>
@@ -68,19 +70,16 @@ export function SearchBar(props: BarProps) {
       </Tooltip>
     </div>
     <span aria-hidden="true" className="mode-divider" />
-    </>}
-    <Input type={props.staff ? 'search' : 'text'} aria-label={props.staff ? 'Search index' : 'Search papers'}
-      placeholder={props.staff ? 'Search titles, authors or arXiv IDs' : mode === 'keyword' ? 'Search papers' : 'Describe a topic'}
+    <Input type="text" aria-label="Search papers"
+      placeholder={mode === 'keyword' ? 'Search papers' : 'Describe a topic'}
       value={value} autoComplete="off"
-      {...(!props.staff && {
-        role: 'combobox', 'aria-autocomplete': 'list' as const, 'aria-expanded': open,
-        'aria-controls': open ? suggestionsId : undefined,
-        'aria-activedescendant': items[active] ? suggestionsId + '-' + active : undefined,
-      })}
+      role="combobox" aria-autocomplete="list" aria-expanded={open}
+      aria-controls={open ? suggestionsId : undefined}
+      aria-activedescendant={items[active] ? suggestionsId + '-' + active : undefined}
       onChange={event => { onValue(event.target.value); setActive(-1); setListening(true) }}
       onFocus={() => setListening(true)} onBlur={dismiss}
       onKeyDown={event => {
-        if (props.staff || event.nativeEvent.isComposing) return
+        if (event.nativeEvent.isComposing) return
         if (event.key === 'Escape') { dismiss(); return }
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
         event.preventDefault()
@@ -90,7 +89,6 @@ export function SearchBar(props: BarProps) {
         setActive(next)
         document.getElementById(suggestionsId + '-' + next)?.scrollIntoView({block: 'nearest'})
       }} />
-    {!props.staff && <>
     {open && <ul id={suggestionsId} className="suggestions" role="listbox" aria-label="Search suggestions">
       {items.map((item, index) => <li key={item} id={suggestionsId + '-' + index} role="option"
         aria-selected={active === index} onMouseDown={event => event.preventDefault()}
@@ -101,7 +99,6 @@ export function SearchBar(props: BarProps) {
       </li>)}
     </ul>}
     <Button size="icon" className="search-submit" aria-label="Submit search" type="submit"><Icon name="arrow" size={21} /></Button>
-    </>}
   </form>
 }
 
@@ -157,9 +154,8 @@ function morph(from: Origin, bar: HTMLFormElement, logo: HTMLElement) {
   old.animate(path, timing)
   old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 155, fill: 'forwards' })
   for (const control of bar.children) {
-    const icon = control.classList.contains('index-icon')
     control.animate([
-      { opacity: 0, transform: icon ? 'rotate(-35deg) scale(.65)' : 'translateX(-6px) scale(.95)' },
+      { opacity: 0, transform: 'translateX(-6px) scale(.95)' },
       { opacity: 1, transform: 'none' },
     ], { duration: 220, delay: 105, fill: 'backwards', easing: 'ease-out' })
   }
