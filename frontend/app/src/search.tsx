@@ -141,8 +141,8 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
       </div>
     </div>
     {options && <Results options={options} staff={staff} onChange={setOptions} reset={reset} />}
-    <footer className="search-screen-footer">{staff ? <><Link href="/staff/overview">Staff workspace</Link><Button variant="ghost" onClick={signOut}>Sign out</Button></> :
-      <Link href="/staff/sign-in">Staff sign in</Link>}</footer>
+    <footer className="search-screen-footer">{staff ? <><Link href="/staff">Staff workspace</Link><Button variant="ghost" onClick={signOut}>Sign out</Button></> :
+      <Link href="/staff">Staff sign in</Link>}</footer>
   </main>
 }
 
@@ -219,7 +219,7 @@ function MatchExcerpt({ text, query }: { text: string; query: string }) {
 }
 
 function Results({ options, staff, onChange, reset }: { options: SearchOptions; staff: boolean; onChange: (options: SearchOptions) => void; reset: () => void }) {
-  const location = searchLink(staff, options)
+  const location = searchLink(options)
   const [loaded, setLoaded] = useState<{ key: string; data: ResultSet }>()
   const [retry, setRetry] = useState(0)
   const [failure, setFailure] = useState<{ key: string; message: string }>()
@@ -292,7 +292,8 @@ function Results({ options, staff, onChange, reset }: { options: SearchOptions; 
         {filterCount > 0 && <Button onClick={() => clear(true)}>Clear filters</Button>}
       </div>}
       {data?.results.map((paper, index) => {
-        const href = paperLink(paper, staff, location)
+        const href = paperLink(paper, location)
+        const isPage = href.startsWith('/page/')
         const categories = paper.categories?.split(/\s+/).filter(Boolean)
         const bookmarked = saved.includes(String(paper.id))
         return <article className="paper-result" key={paper.id} style={{ '--result-order': Math.min(index, 5) } as CSSProperties}>
@@ -312,8 +313,8 @@ function Results({ options, staff, onChange, reset }: { options: SearchOptions; 
           {paper.authors && <p className="result-authors">{paper.authors}</p>}
           <p className="snippet">{staff ? <MatchExcerpt query={options.query} text={paper.snippet || paper.abstract || ''} /> : paper.snippet || paper.abstract}</p>
           <div className="result-actions row">
-            <Link href={href}><Icon name="external" size={16} />Paper</Link>
-            <Button variant="ghost" onClick={() => setCiting({ paper, open: true })}><Icon name="cite" size={16} />Cite</Button>
+            <Link href={href}><Icon name="external" size={16} />{isPage ? 'Read page' : 'Paper'}</Link>
+            {!isPage && <Button variant="ghost" onClick={() => setCiting({ paper, open: true })}><Icon name="cite" size={16} />Cite</Button>}
             {staff && <MatchDetails paper={paper} query={options.query} />}
           </div>
         </article>

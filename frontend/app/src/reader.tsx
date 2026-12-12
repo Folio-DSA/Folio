@@ -115,11 +115,11 @@ function PaperReader({ paper, back }: { paper: Paper; back: string }) {
   </>
 }
 
-export function Reader({ id, params, staff }: { id: string; params: URLSearchParams; staff: boolean }) {
+export function Reader({ id, params }: { id: string; params: URLSearchParams }) {
   const [paper, setPaper] = useState<Paper>()
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const back = safeReturn(params.get('back'), staff ? '/staff/search' : '/search')
+  const back = safeReturn(params.get('back'), '/search')
   useEffect(() => {
     const controller = new AbortController()
     getPaper(id, controller.signal).then(result => {

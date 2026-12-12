@@ -6,8 +6,7 @@ const reach = 105
 const componentSelector = [
   'a', 'button', 'input', 'select', 'textarea', 'h1', 'h2', 'h3', 'p', 'table',
   '.search-bar', '.paper-result', '.panel', '.notice', '.source-note', '.conditions',
-  '.staff-nav', '.demo-indicator', '.staff-switch', '.directory-row', '.reader-tabs', '.reader-body section', '.overview-summary',
-  '.staff-roster', '.account-detail', '.modal',
+  '.staff-nav', '.page-directory', '.reader-tabs', '.reader-body section', '.modal',
 ].join(', ')
 
 export function DotGrid() {

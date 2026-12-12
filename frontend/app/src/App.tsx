@@ -6,18 +6,15 @@ import { Reader } from './reader'
 import { Home } from './search'
 import { readStore, writeStore } from './storage'
 import { Notice } from './ui'
-import { StaffFrame } from './staff-frame'
-import { Overview } from './staff-overview'
+import { PublishedPage } from './published-page'
 import { Content } from './staff-content'
-import { Accounts } from './staff-accounts'
 import './sign-in.css'
 import { Contours } from './contours'
 import { DotGrid } from './dot-grid'
 
 const sessionKey = 'arxiv-staff-demo'
-const staffPaths = ['/staff', '/staff/search', '/staff/overview', '/staff/content', '/staff/accounts']
 
-function SignIn({ onSignIn, next }: { onSignIn: () => void; next: string }) {
+function SignIn({ onSignIn }: { onSignIn: () => void }) {
   const [error, setError] = useState(false)
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -27,12 +24,12 @@ function SignIn({ onSignIn, next }: { onSignIn: () => void; next: string }) {
       return
     }
     onSignIn()
-    navigate(next, true)
+    if (window.location.pathname === '/staff/sign-in') navigate('/staff', true)
   }
   return <main className="sign-in">
     <Link className="brand" href="/">Folio</Link>
     <form className="panel sign-in-form" onSubmit={submit}>
-      <h1>Staff sign in</h1><p>Use the demo account to access the search workspace.</p>
+      <h1>Staff sign in</h1><p>Use the demo account to manage pages.</p>
       <label>Work email<Input type="email" name="email" autoComplete="username" placeholder="staff@example.com" required /></label>
       <label>Password<Input type="password" name="password" autoComplete="current-password" placeholder="Enter your password" required /></label>
       {error && <Notice error>Use the demo credentials shown below.</Notice>}
@@ -55,20 +52,18 @@ function App() {
 
 function Routes({ path, location, params }: { path: string; location: string; params: URLSearchParams }) {
   const [signedIn, setSignedIn] = useState(() => readStore(sessionKey, false, true))
-  const staff = path === '/staff' || path.startsWith('/staff/')
   const signIn = () => { writeStore(sessionKey, true, true); setSignedIn(true) }
   const signOut = () => { writeStore(sessionKey, false, true); setSignedIn(false); navigate('/') }
-  if (path === '/staff/sign-in' || staff && !signedIn) {
-    const next = staffPaths.includes(path) || /^\/staff\/paper\/[\w.%-]+$/.test(path) ? location : '/staff'
-    return <SignIn onSignIn={signIn} next={next} />
+  const editor = path.match(/^\/staff\/pages\/([\w-]+)$/)
+  if (editor || ['/staff', '/staff/sign-in', '/staff/import'].includes(path)) {
+    return signedIn ? <Content key={path} id={editor?.[1]} importing={path === '/staff/import'} signOut={signOut} /> : <SignIn onSignIn={signIn} />
   }
-  if (path === '/' || path === '/staff') return <Home staff={staff} signOut={signOut} />
-  if (path === '/search' || path === '/staff/search') return <Home key={location} initialSearch={location} staff={staff} signOut={signOut} />
-  const paper = path.match(/^(?:\/staff)?\/paper\/([\w.-]+)$/)
-  if (paper) return <Reader id={paper[1]} key={paper[1]} params={params} staff={staff} />
-  if (path === '/staff/overview') return <StaffFrame path={path} signOut={signOut} title="Overview" description="Monitor query performance, index coverage, and integrity."><Overview /></StaffFrame>
-  if (path === '/staff/content') return <StaffFrame path={path} signOut={signOut} title="Content" description="Manage public content and add papers to search."><Content /></StaffFrame>
-  if (path === '/staff/accounts') return <StaffFrame path={path} signOut={signOut} title="Accounts" description="Manage staff access and invitations."><Accounts /></StaffFrame>
+  const page = path.match(/^\/page\/([\w-]+)$/)
+  if (page) return <PublishedPage key={page[1]} id={page[1]} back={params.get('back')} staff={signedIn} />
+  if (path === '/') return <Home staff={signedIn} signOut={signOut} />
+  if (path === '/search') return <Home key={location} initialSearch={location} staff={signedIn} signOut={signOut} />
+  const paper = path.match(/^\/paper\/([\w.-]+)$/)
+  if (paper) return <Reader id={paper[1]} key={paper[1]} params={params} />
   return <main className="empty"><h1>Page not found</h1><Button asChild variant="outline"><Link href="/">Back to search</Link></Button></main>
 }
 

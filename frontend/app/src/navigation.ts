@@ -18,5 +18,5 @@ export function navigate(href: string, replace = false) {
 }
 
 export function safeReturn(value: string | null, fallback: string) {
-  return value && /^\/(?:staff\/)?search(?:\?|$)/.test(value) ? value : fallback
+  return value && /^\/search(?:\?|$)/.test(value) ? value : fallback
 }

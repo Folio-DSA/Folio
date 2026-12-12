@@ -27,8 +27,8 @@ function currentView(path: string): keyof typeof art | undefined {
   const screen = document.querySelector('.search-screen')
   if (screen) return screen.classList.contains('showing-results') ? 'results' : 'home'
   if (document.querySelector('.sign-in')) return 'signIn'
-  if (path.includes('/paper/')) return 'reader'
-  return (['overview', 'content', 'accounts'] as const).find(view => path === '/staff/' + view)
+  if (path.includes('/paper/') || path.startsWith('/page/')) return 'reader'
+  return document.querySelector('.workspace-main') ? 'content' : undefined
 }
 
 export function Contours({ path }: { path: string }) {

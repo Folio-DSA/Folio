@@ -1,4 +1,5 @@
 import { readStore } from './storage'
+import { readPages } from './pages'
 
 export type Mode = 'keyword' | 'semantic'
 export const sortOptions = { relevance: 'Relevance', newest: 'Newest first', oldest: 'Oldest first', title: 'Title A–Z' }
@@ -54,7 +55,7 @@ export function searchOptions(params: URLSearchParams): SearchOptions {
   }
 }
 
-export function searchLink(staff: boolean, options: Partial<SearchOptions>) {
+export function searchLink(options: Partial<SearchOptions>) {
   const params = new URLSearchParams()
   if (options.query) params.set('q', options.query)
   if (options.mode === 'semantic') params.set('mode', options.mode)
@@ -63,7 +64,7 @@ export function searchLink(staff: boolean, options: Partial<SearchOptions>) {
   if (options.demo) params.set('source', 'demo')
   for (const [key, value] of Object.entries(options.filters ?? {})) if (value) params.set(key, value)
   const suffix = params.toString()
-  return (staff ? '/staff/search' : '/search') + (suffix ? '?' + suffix : '')
+  return '/search' + (suffix ? '?' + suffix : '')
 }
 
 const demoBase = { authors: 'Folio demo', type: 'Preprint', venue: 'arXiv', access: 'Open access' }
@@ -100,8 +101,11 @@ export const demoPapers: Paper[] = [
     abstract: 'This demo record explores how agents adapt their plans with limited observations.' },
 ]
 
-export function demoCorpus() {
-  return [...demoPapers, ...readStore<Paper[]>('arxiv-demo-papers', [], true)]
+export function demoCorpus(): Paper[] {
+  const pages = readPages().filter(page => page.status === 'Published').map(page => ({
+    id: page.id, title: page.title, abstract: page.text, type: 'Page',
+  }))
+  return [...demoPapers, ...pages, ...readStore<Paper[]>('arxiv-demo-papers', [], true)]
 }
 
 const base = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api'
@@ -197,9 +201,9 @@ export async function getPaper(id: string, signal: AbortSignal): Promise<Paper> 
   return getApi('/paper/' + id, signal)
 }
 
-export function paperLink(paper: Paper, staff: boolean, returnTo: string) {
+export function paperLink(paper: Paper, returnTo: string) {
   const params = new URLSearchParams({ back: returnTo })
-  return (staff ? '/staff/paper/' : '/paper/') + encodeURIComponent(paper.id) + '?' + params
+  return (String(paper.id).startsWith('demo-page-') ? '/page/' : '/paper/') + encodeURIComponent(paper.id) + '?' + params
 }
 
 export function arxivLink(paper: Paper, pdf = false) {

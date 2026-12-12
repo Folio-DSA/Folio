@@ -1,7 +1,14 @@
-.sign-in { width: min(calc(100% - 32px), 420px); min-height: min(740px, 100dvh); margin-inline: auto; padding-block: var(--spacing-8); display: flex; flex-direction: column; justify-content: center; gap: var(--spacing-4); }
-.sign-in > a { align-self: flex-start; display: flex; align-items: center; min-height: 44px; font-size: var(--text-label); font-weight: 600; }
-.sign-in > .brand { font-size: var(--text-result); }
-.sign-in-form { display: grid; gap: var(--spacing-4); }
-.sign-in-form h1 { font-size: var(--text-title); line-height: var(--leading-title); }
-.sign-in-form p { color: var(--muted-foreground); font-size: var(--text-label); }
-.sign-in-form .hint { padding-top: var(--spacing-3); border-top: 1px solid var(--border); font-size: var(--text-meta); }
+.sign-in { width: min(880px,92%); margin: auto; min-height: 100dvh; display: grid; grid-template-columns: 1fr 1.1fr; align-content: center; padding-block: 32px; }
+.sign-in > a { display: flex; width: fit-content; align-items: center; min-height: 44px; font-size: 14px; font-weight: 550; }
+.sign-in > .brand { font-size: 36px; align-self: end; margin-bottom: 16px; }
+.sign-in > a:last-child { align-self: start; }
+.sign-in-form { grid-column: 2; grid-row: 1 / 3; display: grid; gap: 18px; background: var(--card); padding: clamp(22px,4vw,40px); border-radius: 18px; }
+.sign-in-form h1 { letter-spacing: -.04em; }
+.sign-in-form p { color: var(--muted-foreground); font-size: 14px; }
+.sign-in-form h1 + p { margin-top: -12px; }
+.sign-in-form input { background: var(--background); border-color: var(--button-border); }
+.sign-in-form .hint { font-size: 13px; }
+@media(max-width: 720px) {
+  .sign-in { display: flex; flex-direction: column; justify-content: center; max-width: 440px; gap: 16px; }
+  .sign-in > .brand { align-self: start; margin: 0; font-size: 26px; }
+}
