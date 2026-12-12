@@ -193,3 +193,13 @@ textarea { line-height: 1.55; }
 [data-slot="tooltip-content"][data-state="closed"] { animation: fade-out 100ms ease-in; }
 @keyframes tooltip-in { from { opacity: 0; transform: scale(.96); } }
 
+.home-heading button::before, .brand::before, .staff-brand::before {
+  content: '';
+  display: inline-block;
+  width: 1.12em;
+  height: 1.12em;
+  vertical-align: -.19em;
+  margin-right: .22em;
+  background: var(--selection);
+  mask: url('/folio.svg') center / contain no-repeat;
+}

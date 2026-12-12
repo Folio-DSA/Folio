@@ -48,7 +48,7 @@ export function Home({ staff, signOut }: { staff: boolean; signOut: () => void }
   }
   return <main className="home">
     <div className="home-search">
-      <h1>arXiv Index</h1>
+      <h1>Folio</h1>
       <SearchBar mode={mode} onMode={setMode} onSubmit={submit} />
       <div className="discovery">
         <section><h2>Example queries</h2><div className="examples">

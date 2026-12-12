@@ -66,7 +66,7 @@ export function searchLink(staff: boolean, options: Partial<SearchOptions>) {
   return (staff ? '/staff/search' : '/search') + (suffix ? '?' + suffix : '')
 }
 
-const demoBase = { authors: 'arXiv Index demo', type: 'Preprint', venue: 'arXiv', access: 'Open access' }
+const demoBase = { authors: 'Folio demo', type: 'Preprint', venue: 'arXiv', access: 'Open access' }
 export const demoPapers: Paper[] = [
   { ...demoBase, id: 'demo-2401.15444', arxiv: '2401.15444v1', date: '2024-01-27', categories: 'cs.LG',
     title: 'Towards Causal Classification: A Comprehensive Study on Graph Neural Networks',

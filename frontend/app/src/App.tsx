@@ -28,7 +28,7 @@ function SignIn({ onSignIn, next }: { onSignIn: () => void; next: string }) {
     navigate(next, true)
   }
   return <main className="sign-in">
-    <Link className="brand" href="/">arXiv Index</Link>
+    <Link className="brand" href="/">Folio</Link>
     <form className="panel sign-in-form" onSubmit={submit}>
       <h1>Staff sign in</h1><p>Use the demo account to access the search workspace.</p>
       <label>Work email<input type="email" name="email" autoComplete="username" placeholder="staff@example.com" required /></label>

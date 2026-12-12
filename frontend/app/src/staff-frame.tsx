@@ -9,7 +9,7 @@ export function StaffFrame({ path, signOut, title, description, children }: {
 }) {
   return <div className="workspace">
     <header className="staff-nav">
-      <Link className="staff-brand" href="/staff">arXiv Index</Link>
+      <Link className="staff-brand" href="/staff">Folio</Link>
       <nav aria-label="Staff destinations">{destinations.map(([name, href]) =>
         <Link key={href} href={href} aria-current={path === href ? 'page' : undefined}>{name}</Link>)}</nav>
       <button className="quiet staff-signout" onClick={signOut}>Sign out</button>

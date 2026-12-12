@@ -8,7 +8,7 @@ import './content.css'
 
 const demoPages = [
   { title: 'Search help', text: 'Keyword mode looks for query terms. Meaning mode explores related terms in the demo index.', status: 'Published' },
-  { title: 'About the index', text: 'arXiv Index is a file-based search engine for arXiv metadata.', status: 'Draft' },
+  { title: 'About the index', text: 'Folio is a file-based search engine for arXiv metadata.', status: 'Draft' },
 ]
 
 const getPapers = () => readStore<Paper[]>('arxiv-demo-papers', [], true)
