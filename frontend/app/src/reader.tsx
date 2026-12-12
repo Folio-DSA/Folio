@@ -1,3 +1,5 @@
+import { ArrowUpRight, CalendarDays, Copy, Tag } from 'lucide-react'
+import { Button } from './components/controls'
 import { useEffect, useRef, useState } from 'react'
 import { arxivLink, getPaper, subjectName, type Paper } from './data'
 import { Link } from './Link'
@@ -8,7 +10,7 @@ import './reader.css'
 
 const sectionId = (index: number) => 'paper-section-' + index
 
-function PaperReader({ paper, staff, back }: { paper: Paper; staff: boolean; back: string }) {
+function PaperReader({ paper, back }: { paper: Paper; back: string }) {
   const [citing, setCiting] = useState(false)
   const [current, setCurrent] = useState(0)
   const [progress, setProgress] = useState(0)
@@ -65,40 +67,38 @@ function PaperReader({ paper, staff, back }: { paper: Paper; staff: boolean; bac
 
   return <>
     <div className="reader-width">
-      <header className="reader-controls row between">
-        <Link href={back}><Icon name="back" />Back to results</Link>
-        <div className="reader-actions">
-          {pdf && <a href={pdf} target="_blank" rel="noreferrer" aria-label="View PDF" title="View PDF"><Icon name="file" /><span>View PDF</span></a>}
-          {original && <a href={original} target="_blank" rel="noreferrer" aria-label="Read original" title="Read original"><Icon name="external" /><span>Read original</span></a>}
-          <button className="quiet" onClick={() => setCiting(true)} aria-label="Copy citation" title="Copy citation"><Icon name="cite" /><span>Copy citation</span></button>
-        </div>
+      <header className="reader-controls">
+        <Button asChild variant="ghost"><Link href={back} aria-label="Back to results" title="Back to results"><Icon name="back" /><span>Back to results</span></Link></Button>
+        {pdf && <Button asChild variant="ghost"><a href={pdf} target="_blank" rel="noreferrer" aria-label="View PDF" title="View PDF"><Icon name="file" /><span>View PDF</span></a></Button>}
+        {original && <Button asChild variant="ghost"><a href={original} target="_blank" rel="noreferrer" aria-label="Read original" title="Read original"><ArrowUpRight size={16} /><span>Read original</span></a></Button>}
+        <Button variant="ghost" onClick={() => setCiting(true)} aria-label="Copy citation" title="Copy citation"><Copy size={15} /><span>Copy citation</span></Button>
       </header>
-      {staff && <div className="row between reader-inspect">
-        <span className="hint">{isDemo ? 'Demo record' : 'Indexed paper'}</span>
-        <Link className="button" href={'/staff/debug?' + new URLSearchParams({ doc: String(paper.id) })}>Inspect record</Link>
-      </div>}
       <div className="paper-heading">
         <div className="row metadata">
-          {primary && <span><Icon name="subject" size={15} />Subject: <strong>{subjectName(primary)}</strong> {primary !== subjectName(primary) && <>({primary})</>}</span>}
+          {primary && <span><Tag size={14} />Subject <strong>{subjectName(primary)}</strong> {primary !== subjectName(primary) && <>({primary})</>}</span>}
           {paper.type && <span><Icon name="file" size={15} />{paper.type}</span>}
-          {paper.date && <span>Submitted <time dateTime={paper.date}>{dateLabel}</time></span>}
+          {paper.date && <span><CalendarDays size={14} />Submitted <time dateTime={paper.date}>{dateLabel}</time></span>}
         </div>
         <h1>{paper.title}</h1>
         {paper.authors && <p className="authors">By {paper.authors.split(',').map((name, index, people) =>
           <span key={index}><strong>{name.trim()}</strong>{index < people.length - 1 ? ', ' : ''}</span>)}</p>}
-        <div className="row metadata">{paper.arxiv && <span>arXiv: {paper.arxiv}</span>}{paper.doi && <span>DOI: {paper.doi}</span>}{paper.license && <span>License: {paper.license}</span>}</div>
+        <div className="row metadata">{paper.arxiv && <span>arXiv {paper.arxiv}</span>}{paper.doi && <span>DOI {paper.doi}</span>}{paper.license && <span>License {paper.license}</span>}</div>
       </div>
     </div>
     <nav className="reader-tabs reader-width" aria-label="Paper sections" ref={tabs}>
       <div className="reader-tab-list">{sections.map((section, index) =>
         <a href={'#' + sectionId(index)} key={section.title} aria-current={current === index ? 'location' : undefined}
-          onClick={event => { event.preventDefault(); document.getElementById(sectionId(index))?.scrollIntoView(); setCurrent(index) }}>{section.title}</a>)}</div>
+          onClick={event => {
+            event.preventDefault()
+            const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+            document.getElementById(sectionId(index))?.scrollIntoView({ behavior })
+          }}>{section.title}</a>)}</div>
       <div className="reading-track" role="progressbar" aria-label="Reading progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
-        <div style={{ width: progress + '%' }} />
+        <div style={{ transform: 'scaleX(' + progress / 100 + ')' }} />
       </div>
     </nav>
     <article className="reader-width reader-body" ref={article}>
-      {isDemo && <p className="source-note">Demo record{paper.sections?.length ? ' · Reading preview' : ''}</p>}
+      {isDemo && <p className="source-note">Demo record</p>}
       {sections.map((section, index) => <section key={section.title} id={sectionId(index)} data-index={index}>
         <h2>{section.title}</h2><p>{section.body}</p>
         {section.title === 'Empirical study' && paper.arxiv === '2401.15444v1' && <>
@@ -111,7 +111,7 @@ function PaperReader({ paper, staff, back }: { paper: Paper; staff: boolean; bac
         {section.title === 'References' && original && <a href={original} target="_blank" rel="noreferrer">See all references on arXiv <Icon name="external" size={14} /></a>}
       </section>)}
     </article>
-    {citing && <Citation open paper={paper} close={() => setCiting(false)} />}
+    <Citation paper={paper} open={citing} close={() => setCiting(false)} />
   </>
 }
 
@@ -130,9 +130,9 @@ export function Reader({ id, params, staff }: { id: string; params: URLSearchPar
     return () => controller.abort()
   }, [id, retry])
   return <main className="reader">
-    {paper ? <PaperReader paper={paper} staff={staff} back={back} /> : <div className="reader-width">
+    {paper ? <PaperReader paper={paper} back={back} /> : <div className="reader-width">
       <header className="reader-controls"><Link href={back}><Icon name="back" />Back to results</Link></header>
-      {error ? <Notice error>{error} <button type="button" onClick={() => { setError(''); setRetry(retry + 1) }}>Try again</button></Notice> : <p role="status">Loading paper…</p>}
+      {error ? <Notice error>{error} <Button type="button" onClick={() => { setError(''); setRetry(retry + 1) }}>Try again</Button></Notice> : <p className="hint" role="status">Loading paper…</p>}
     </div>}
   </main>
 }
