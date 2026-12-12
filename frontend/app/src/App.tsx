@@ -11,6 +11,8 @@ import { Overview } from './staff-overview'
 import { Content } from './staff-content'
 import { Accounts } from './staff-accounts'
 import './sign-in.css'
+import { Contours } from './contours'
+import { DotGrid } from './dot-grid'
 
 const sessionKey = 'arxiv-staff-demo'
 const staffPaths = ['/staff', '/staff/search', '/staff/overview', '/staff/content', '/staff/accounts']
@@ -45,6 +47,8 @@ function App() {
   const location = useLocation()
   const { pathname: path, searchParams: params } = new URL(location, window.location.origin)
   return <>
+    <DotGrid />
+    <Contours path={path} />
     <div className="app-content"><Routes path={path} location={location} params={params} /></div>
   </>
 }
