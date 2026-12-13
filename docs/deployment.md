@@ -4,7 +4,7 @@ Deploy the React frontend to **AWS Amplify Hosting** and run Django, the Python 
 
 | Address | Destination | TLS |
 |---|---|---|
-| https://folio.study-pad.dev | Amplify Hosting, branch `frontend` | Amplify managed certificate |
+| https://folio.study-pad.dev | Amplify Hosting, branch `main` | Amplify managed certificate |
 | https://folio.study-pad.dev/staff | React staff workspace | Same as above |
 | https://api.folio.study-pad.dev/api/search | Nginx on EC2 → Gunicorn → Django `/search` | Let's Encrypt |
 | https://api.folio.study-pad.dev/admin/ | Django administration | Let's Encrypt |
@@ -52,7 +52,7 @@ See [AWS subdomain delegation](https://docs.aws.amazon.com/Route53/latest/Develo
 
 ## 3. Copy setup files to a fresh EC2 instance
 
-Run these commands from the repository root on your computer. Use the same revision as the branch EC2 will clone. Replace the example IP and key path.
+Run these commands from the repository root on your computer. Use the latest `main` checkout after merging the deployment files into `main`. Replace the example IP and key path.
 
 ```bash
 IP=203.0.113.10
@@ -78,9 +78,9 @@ Press Enter at each prompt to accept the defaults, then confirm installation.
 |---|---|
 | Repository link | `https://github.com/hashamtanveer-41/Search_Engine.git` |
 | Project name | `Search_Engine` |
-| Branch | `frontend` |
+| Branch | `main` |
 
-Use the same branch in Amplify. Enter a private repository token only at Git’s password prompt. Use a plain repository URL without embedded credentials.
+Use `main` for both EC2 and Amplify. Enter a private repository token only at Git’s password prompt. Use a plain repository URL without embedded credentials.
 
 The project name determines the directory under `~/projects/`, the service name and the socket name. Substitute your name in the examples below. The domain, private settings, static directory and Nginx site are shared by this one Folio installation. Use a fresh instance without another Folio install.
 
@@ -132,11 +132,11 @@ The frontend and API use different origins. The API client enables [credentialed
 | [backend/.env.example](../backend/.env.example) | Local Django process settings. Copy to `backend/.env.local` and follow its export instructions. |
 | [backend/.env.production](../backend/.env.production) | Django production defaults with a placeholder key. Setup generates the private `/etc/folio/.env.production` on EC2. |
 
-1. In **Amplify → Create new app → GitHub**, authorize the repository and select the `frontend` branch. Confirm it contains the flattened `frontend/package.json` and `frontend/src/` layout.
+1. In **Amplify → Create new app → GitHub**, authorize the repository and select the `main` branch. Confirm it contains the flattened `frontend/package.json` and `frontend/src/` layout.
 2. Select the monorepo option and enter `frontend` as the app root. In the app settings verify `AMPLIFY_MONOREPO_APP_ROOT=frontend`. Leave `VITE_API_BASE_URL` unset in Amplify to use the committed production default. A console variable overrides it. Never put Django secrets or AWS credentials in Vite environment variables.
 3. Select a build image with Node 22.12+ and paste [deploy/amplify.yml](../deploy/amplify.yml) into the console's build specification editor. Amplify does not automatically read this nested file. Its [monorepo settings](https://docs.aws.amazon.com/amplify/hosting/userguide/monorepo-configuration.html) run the commands inside `frontend/`.
 4. Deploy. In **Hosting → Rewrites and redirects**, open the JSON editor and add the rule from [deploy/rewrites.json](../deploy/rewrites.json) before any catch-all rules. For a fresh app you can use the entire array. This [SPA rewrite](https://docs.aws.amazon.com/amplify/hosting/userguide/redirect-rewrite-examples.html) serves React routes while preserving asset requests.
-5. In **Hosting → Custom domains**, add `folio.study-pad.dev` from Route 53, map its **root** to the `frontend` branch and disable the optional www mapping. Choose the Amplify-managed certificate. Leave `api` assigned to EC2. Allow Amplify to create the alias and certificate-validation records. Keep the validation records for renewal. Wait until the [custom domain](https://docs.aws.amazon.com/amplify/hosting/userguide/custom-domains.html) is available.
+5. In **Hosting → Custom domains**, add `folio.study-pad.dev` from Route 53, map its **root** to the `main` branch and disable the optional www mapping. Choose the Amplify-managed certificate. Leave `api` assigned to EC2. Allow Amplify to create the alias and certificate-validation records. Keep the validation records for renewal. Wait until the [custom domain](https://docs.aws.amazon.com/amplify/hosting/userguide/custom-domains.html) is available.
 
 Use the custom domain for end-to-end checks. The generated amplifyapp.com preview is outside the CORS allowlist. Redeploy after changing build variables. If you used the older build spec, replace it once in the Amplify console to remove the source substitution.
 
@@ -184,7 +184,7 @@ Keep encrypted off-instance backups of the project data and `/etc/folio/.env.pro
 
 ### Repeat deployments
 
-Push changes to the branch connected to Amplify. Amplify builds the frontend separately. For backend changes, SSH in as ubuntu and run [update_me.sh](../update_me.sh) from the existing checkout. Confirm the branch and available disk space before starting.
+Merge reviewed changes into `main`. Amplify builds the frontend separately. For backend changes, SSH in as ubuntu and run [update_me.sh](../update_me.sh) from the existing checkout. Confirm the EC2 checkout is on `main` and check available disk space before starting. If it uses another branch, resolve any local edits, then run `git fetch origin` and `git switch main` before updating.
 
 ```bash
 cd ~/projects/Search_Engine

@@ -40,4 +40,4 @@ To administer staff, run `.venv/bin/python backend/manage.py createsuperuser` an
 | `make test` | Run the engine and Django test suites |
 | `make lint`, `make build` | Lint or build the frontend |
 
-To verify the bundled mini index, run `make verify INDEX_DIR=data/indexes/mini`. Environment overrides are optional. See [backend/.env.example](backend/.env.example) for Django settings and [frontend/.env.example](frontend/.env.example) for local Vite overrides. See the [deployment guide](docs/deployment.md) for AWS setup and updates.
+To verify the bundled mini index, run `make verify INDEX_DIR=data/indexes/mini`. Environment overrides are optional. See [backend/.env.example](backend/.env.example) for Django settings and [frontend/.env.example](frontend/.env.example) for local Vite overrides. Both Amplify and EC2 deploy from `main`. See the [deployment guide](docs/deployment.md) for AWS setup and updates.
