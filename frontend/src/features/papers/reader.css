@@ -1,0 +1,44 @@
+.reader { padding: var(--spacing-3) clamp(16px, 5vw, 48px) var(--spacing-12); }
+.reader-width { max-width: var(--container-reading); margin-inline: auto; }
+.reader-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.reader-controls [data-slot] { padding-inline: 9px; font-size: 14px; }
+.reader-controls > :first-child { margin-right: auto; margin-left: -9px; font-size: 16px; }
+.reader-controls > :last-child:not(:first-child) { margin-right: -9px; }
+.reader-controls > :first-child svg { color: var(--selection); transition: transform 180ms var(--ease); }
+.reader-controls > :first-child:hover svg { transform: translateX(-3px); }
+.paper-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin: 18px 0;
+  padding: clamp(16px, 3vw, 22px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.paper-heading .metadata { gap: 8px 14px; font-size: 14px; }
+.paper-heading .metadata:empty { display: none; }
+.paper-heading .metadata span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; overflow-wrap: anywhere; }
+@media (min-width: 820px) {
+  .paper-heading .metadata span + span::before { content: ''; height: 1em; margin-right: 9px; border-left: 1px solid var(--border); }
+}
+.authors { font-size: 16px; color: var(--muted-foreground); }
+.authors strong { color: var(--foreground); margin-left: 4px; }
+.reader-body section { padding-block: var(--spacing-6); border-bottom: 1px solid var(--border); scroll-margin-top: 72px; }
+.reader-body h2 { margin-bottom: var(--spacing-2); }
+.reader-body p { white-space: pre-line; line-height: var(--leading-body); }
+@media (max-width: 800px) {
+  .reader-controls { justify-content: space-between; }
+  .reader-controls [data-slot] { padding: 0; width: 44px; }
+  .reader-controls [data-slot] span { display: none; }
+  .reader-controls > :first-child { margin-right: 0; }
+}
+.paper-heading h1 { font-size: clamp(25px, 3.6vw, 32px); line-height: 1.28; letter-spacing: -.035em; font-weight: 680; }
+.reader-body section > p:not(.hint) { font-size: 17px; line-height: 1.8; color: var(--foreground); }
+.reader-body section > h2 { letter-spacing: -.02em; }
