@@ -1,6 +1,6 @@
 """Checks that the inverted index agrees with the forward index.
 
-Used by tests/test_consistency.py (tiny corpus) and scripts/check_index.py (full index).
+Used by tests/test_consistency.py (tiny corpus) and engine/scripts/verify/check_index.py (full index).
 It reads inverted.bin itself (independent of the builder), so it also verifies the file format.
 """
 import json
@@ -8,7 +8,7 @@ import os
 import random
 import struct
 
-from engine.forward_index import load_offsets, read_doc
+from engine.indexing.forward_index import load_offsets, read_doc
 from engine.tokenizer import tokenize_doc
 
 POSTING_HDR = struct.Struct("<IHH")   # doc_id u32, freq u16, n_pos u16

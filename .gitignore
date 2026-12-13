@@ -1,21 +1,27 @@
-# big files stay out of git (share them via Google Drive)
-arxiv-metadata-oai-snapshot.json
-index/full/
-index/sample/
-__pycache__/
+# Local development
+.env
 .venv/
-
-.DS_Store
-
-# frontend
-**/node_modules/
-**/dist/
-**/shots/
-
-# temporary files
 .tmp/
+.DS_Store
+.django-stub-gen/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+/engine/build/
+node_modules/
+dist/
+shots/
 
+# Datasets, generated indexes and private state
+arxiv-metadata-oai-snapshot.json
+/data/datasets/raw/
+/data/indexes/*
+!/data/indexes/mini/
+/data/indexes/mini/workspace/
+/data/runtime/*
+!/data/runtime/.gitkeep
+
+# Previous locations may still exist in older working copies
 /db.sqlite3*
 /page-index/
-
-/index/*/workspace/
+/index/
