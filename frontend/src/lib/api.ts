@@ -2,7 +2,7 @@ const base = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(
 export type Session = { authenticated: boolean; csrf: string; username: string | null; admin: boolean }
 
 export async function getApi<T>(path: string, signal?: AbortSignal, init?: RequestInit): Promise<T> {
-  const response = await fetch(base + path, { credentials: 'same-origin', signal, ...init })
+  const response = await fetch(base + path, { credentials: 'include', signal, ...init })
   if (!response.ok) {
     if (response.status === 401 && path !== '/auth/login') window.dispatchEvent(new Event('session-expired'))
     const body = await response.json().catch(() => null)

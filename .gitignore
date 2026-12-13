@@ -1,6 +1,9 @@
 # Local development
 .env
+.env.local
+.env.*.local
 .venv/
+/env/
 .tmp/
 .DS_Store
 .django-stub-gen/

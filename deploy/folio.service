@@ -1,0 +1,24 @@
+[Unit]
+Description=Folio Django API
+Requires=gunicorn-__PROJECT__.socket
+After=network.target
+
+[Service]
+User=ubuntu
+Group=www-data
+WorkingDirectory=/home/ubuntu/projects/__PROJECT__/backend
+EnvironmentFile=/etc/folio/.env.production
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/home/ubuntu/projects/__PROJECT__/env/bin/gunicorn --access-logfile - --workers 1 --threads 1 --timeout 120 --forwarded-allow-ips=127.0.0.1 config.wsgi:application
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=read-only
+InaccessiblePaths=-/home/ubuntu/.ssh -/home/ubuntu/.aws
+ProtectSystem=strict
+ReadWritePaths=/home/ubuntu/projects/__PROJECT__/data
+
+[Install]
+WantedBy=multi-user.target

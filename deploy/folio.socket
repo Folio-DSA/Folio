@@ -1,0 +1,11 @@
+[Unit]
+Description=Gunicorn socket for __PROJECT__
+
+[Socket]
+ListenStream=/run/gunicorn-__PROJECT__.sock
+SocketUser=ubuntu
+SocketGroup=www-data
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target

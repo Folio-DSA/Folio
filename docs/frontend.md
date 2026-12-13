@@ -10,7 +10,7 @@ npm ci
 npm run dev
 ```
 
-Vite proxies `/api` to the backend at `http://127.0.0.1:8000`. Set `ARXIV_API_PROXY` to use another local upstream. In production, serve the SPA and proxy the API on the same origin. Forward /api/* to Django with the prefix removed. Keep the admin and static assets available to administrators.
+Vite uses `/api` locally and proxies to Django at `http://127.0.0.1:8000`. Optional overrides belong in `frontend/.env.local` (copy `.env.example` from that directory). Restart Vite after changes. Production builds read `frontend/.env.production` and send cookies to the configured API. Build environment variables have priority. Keep secrets out of all `VITE_*` variables. For a local production preview with the Vite proxy, build with `VITE_API_BASE_URL=/api npm run build` from `frontend/`.
 
 ## Source layout
 
