@@ -37,7 +37,7 @@ esac
 step "Set up Folio on $domain"
 url=$(ask "Repository link" "https://github.com/hashamtanveer-41/Search_Engine.git")
 project_name=$(ask "Project name" "Search_Engine")
-branch=$(ask "Branch" "frontend")
+branch=$(ask "Branch" "main")
 # The project name also becomes part of the systemd unit and socket names.
 [[ $project_name =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || { fail "Invalid project name."; exit 1; }
 project_dir=$projects/$project_name
