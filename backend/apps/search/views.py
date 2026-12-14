@@ -1,6 +1,7 @@
 import atexit
 import os
 import threading
+import time
 from functools import wraps
 
 from django.conf import settings
@@ -164,6 +165,7 @@ def accepts(doc, f):
 @api_view(["GET"])
 @indexed
 def search(request, ranker, count=False):
+    started = time.perf_counter()
     params = Query(data=request.GET)
     params.is_valid(raise_exception=True)
     f = params.validated_data
@@ -197,7 +199,12 @@ def search(request, ranker, count=False):
             if accepts(doc, f):
                 results.append((doc, score))
     if count:
-        return Response({"total": len(results)})
+        return Response(
+            {
+                "total": len(results),
+                "elapsed": round((time.perf_counter() - started) * 1000, 2),
+            }
+        )
     results.sort(key=lambda row: (row[0]["kind"], row[0]["id"]))
     if sort == "relevance":
         results.sort(key=lambda row: -row[1])
@@ -222,7 +229,14 @@ def search(request, ranker, count=False):
                 abstract=text,
             )
         )
-    return Response({"total": len(results), "page": page, "results": output})
+    return Response(
+        {
+            "total": len(results),
+            "page": page,
+            "results": output,
+            "elapsed": round((time.perf_counter() - started) * 1000, 2),
+        }
+    )
 
 
 @api_view(["GET"])

@@ -149,9 +149,8 @@ function mockSearch(options: SearchOptions, fallback = false): ResultSet {
 
 export async function runSearch(options: SearchOptions, signal: AbortSignal): Promise<ResultSet> {
   if (options.demo) return mockSearch(options)
-  const start = performance.now()
-  const data = await getApi<Pick<ResultSet, 'total' | 'page' | 'results'>>(searchLink(options), signal)
-  return { ...data, elapsed: performance.now() - start, demo: false, sample: false }
+  const data = await getApi<Pick<ResultSet, 'total' | 'page' | 'results' | 'elapsed'>>(searchLink(options), signal)
+  return { ...data, demo: false, sample: false }
 }
 
 export async function getPaper(id: string, signal: AbortSignal): Promise<Paper> {
