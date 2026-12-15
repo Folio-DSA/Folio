@@ -12,6 +12,7 @@ urlpatterns = [
     path("auth/logout", accounts.logout),
     path("auth/change-password", accounts.change_password),
     path("search", search.search),
+    path("search/capabilities", search.capabilities),
     path("search/count", search.search, {"count": True}),
     path("subjects", search.subjects),
     path("paper/<int:paper_id>", search.paper),

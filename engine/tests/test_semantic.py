@@ -90,6 +90,19 @@ class TestSemantic(unittest.TestCase):
         self.assertTrue(r["results"])
         self.assertEqual(set(r["results"][0]), {"id", "title", "snippet", "score"})
 
+    def test_explain_lists_related_paper_words(self):
+        terms = {item["term"]: item for item in self.sem.explain("kiwi fruit unknownword", 8)}
+        self.assertTrue(terms["fruit"]["known"])
+        related = {item["term"] for item in terms["fruit"]["related"]}
+        self.assertTrue(related & {"kiwi", "mango"})
+        self.assertTrue(all(0.35 <= item["score"] <= 1.0 for item in terms["fruit"]["related"]))
+        exact = terms["kiwi"]["related"][0]
+        self.assertEqual(exact["term"], "kiwi")
+        self.assertTrue(exact["exact"])
+        self.assertFalse(any(item["exact"] for item in terms["fruit"]["related"]))
+        self.assertFalse(terms["unknownword"]["known"])
+        self.assertEqual(terms["unknownword"]["related"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

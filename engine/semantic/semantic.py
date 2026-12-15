@@ -149,6 +149,55 @@ class SemanticSearch:
         return {"results": top[offset:offset + limit], "total": len(top), "used": used,
                 "time_ms": (time.perf_counter() - t0) * 1000}
 
+    def explain(self, query, doc_id, limit=3, min_similarity=0.35):
+        """For each query word, find the closest words present in a paper.
+
+        Returns [{"term", "known", "related": [{"term", "score"}]}]. Cosine is
+        measured between individual GloVe word vectors, so it explains why a
+        paper can match even when the query words do not occur in its text.
+        """
+        rec = self.ranker.papers.raw(doc_id)
+        paper_vectors = []
+        seen = set()
+        for word in tokenize(f"{rec.get('title', '')} {rec.get('abstract', '')}"):
+            if word in seen:
+                continue
+            seen.add(word)
+            vec = self.glove.get(word)
+            if vec is None:
+                continue
+            norm = float(np.linalg.norm(vec))
+            if norm > 0:
+                paper_vectors.append((word, vec / norm))
+
+        terms = []
+        seen_query = set()
+        for word in tokenize(query):
+            if word in seen_query:
+                continue
+            seen_query.add(word)
+            vec = self.glove.get(word)
+            norm = float(np.linalg.norm(vec)) if vec is not None else 0.0
+            if vec is None or norm == 0:
+                terms.append({"term": word, "known": False, "related": []})
+                continue
+            unit = vec / norm
+            scored = [
+                (paper_word, float(paper_unit @ unit), paper_word == word)
+                for paper_word, paper_unit in paper_vectors
+            ]
+            scored = [item for item in scored if item[1] >= min_similarity]
+            scored.sort(key=lambda item: (-item[1], not item[2], item[0]))
+            terms.append({
+                "term": word,
+                "known": True,
+                "related": [
+                    {"term": paper_word, "score": round(score, 3), "exact": exact}
+                    for paper_word, score, exact in scored[:limit]
+                ],
+            })
+        return terms
+
     def search_with_snippets(self, query, limit=10, offset=0):
         from engine.retrieval.ranking import make_snippet
         r = self.search(query, limit, offset)
