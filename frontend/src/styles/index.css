@@ -238,7 +238,7 @@ textarea { line-height: 1.55; }
   mask: url('/folio.svg') center / contain no-repeat;
 }
 
-.paper-math { font-size: 1.15em; line-height: 1.2; display: inline-flex; align-items: baseline; max-width: 100%; overflow-x: auto; vertical-align: baseline; letter-spacing: normal; }
-.paper-math[data-display] { display: block; margin: .45em 0; overflow-x: auto; overflow-y: hidden; }
+.paper-math { font-size: 1.15em; line-height: 1.2; display: inline-flex; align-items: baseline; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: baseline; letter-spacing: normal; }
+.paper-math[data-display] { display: block; margin: .45em 0; }
 .paper-math .katex-display { margin: .35em 0; }
 .paper-math-fallback { font-style: italic; color: var(--muted-foreground); }
