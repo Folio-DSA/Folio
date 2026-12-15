@@ -1,7 +1,7 @@
 import { PaperText } from '../papers/paper-text'
 import { PaperAuthors } from '../papers/paper-authors'
-import { CategoryChip, PublicationInfo } from '../papers/paper-metadata'
-import { Atom, BookOpen, BrainCircuit, ChevronDown, Network, Orbit } from 'lucide-react'
+import { PublicationInfo } from '../papers/paper-metadata'
+import { Atom, BookOpen, BrainCircuit, ChevronDown, Eye, Network, Orbit } from 'lucide-react'
 import { authorNames, decodeLatex } from '../../lib/latex'
 import { categoryLabel } from '../../lib/arxiv-categories'
 import { Badge, Button, NativeSelect, Textarea } from '../../components/controls'
@@ -258,11 +258,11 @@ function AbstractPreview({ id, text, query, open }: { id: string; text: string; 
     const node = preview.current!
     if (open === node.hasAttribute('data-expanded')) return
     // Measure the live height first so reversing a transition never jumps.
-    const start = node.offsetHeight
+    const start = node.getBoundingClientRect().height
     node.getAnimations().forEach(animation => animation.cancel())
     node.toggleAttribute('data-expanded', open)
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const end = node.offsetHeight
+    const end = node.getBoundingClientRect().height
     if (start === end) return
     // Keep all lines laid out while closing. Restore the ellipsis on finish.
     node.animate([
@@ -301,18 +301,23 @@ type PaperResultProps = {
 
 export function PaperResult({ paper, index, href, query, mode = 'keyword', open, toggleAbstract, detailsPending = false, metadata, status, actions }: PaperResultProps) {
   const source = arxivLink(paper)
-  const category = paper.categories?.trim().split(/\s+/)[0]
   const abstractId = 'result-abstract-' + paper.id
   const [citing, setCiting] = useState<boolean>()
+  const [previewing, setPreviewing] = useState<boolean>()
   const authorTitle = authorNames(paper.authors).join(', ')
   return <article className="paper-result" style={{ '--result-order': Math.min(index, 5) } as CSSProperties}>
     <div className="result-top">
       <div>
         <div className="metadata">
           {metadata ?? <PublicationInfo {...paper} />}
-          {metadata && <CategoryChip code={category} />}
         </div>
-        <h2><Link href={href}><PaperText text={paper.title} /></Link>
+        <h2>
+          <Button type="button" variant="ghost" size="icon" className="paper-preview-trigger" aria-haspopup="dialog"
+            aria-label={'Preview ' + decodeLatex(paper.title)} onClick={() => setPreviewing(true)}>
+            <Eye size={18} aria-hidden="true" />
+          </Button>
+          <Link href={source || href} target={source ? '_blank' : undefined} rel={source ? 'noopener noreferrer' : undefined}
+            title={decodeLatex(paper.title)}><PaperText text={paper.title} /></Link>
           <button className="abstract-toggle" disabled={detailsPending} aria-expanded={open} aria-controls={abstractId}
             aria-label={(open ? 'Collapse' : 'Expand') + ' abstract for ' + decodeLatex(paper.title)} onClick={toggleAbstract}>
             <ChevronDown size={18} aria-hidden="true" />
@@ -340,6 +345,17 @@ export function PaperResult({ paper, index, href, query, mode = 'keyword', open,
         : <MatchDetails paper={paper} query={query} mode={mode} />)}
     </div>
     {actions}
+    {previewing !== undefined && <Modal className="paper-preview" open={previewing}
+      title={<PaperText text={paper.title} />} onClose={() => setPreviewing(false)}>
+      {paper.authors && <PaperAuthors authors={paper.authors} />}
+      <section>
+        <h3>Abstract</h3>
+        <p><PaperText text={detailsPending ? 'Loading abstract…' : paper.abstract || 'Abstract unavailable.'} /></p>
+      </section>
+      {source && <div className="dialog-actions">
+        <Button asChild variant="outline"><a href={source} target="_blank" rel="noopener noreferrer">View on arXiv <Icon name="external" size={16} /></a></Button>
+      </div>}
+    </Modal>}
     {citing !== undefined && <Citation paper={paper} open={citing} close={() => setCiting(false)} />}
   </article>
 }

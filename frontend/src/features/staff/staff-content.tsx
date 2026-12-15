@@ -107,7 +107,7 @@ function listLink(view: string, page: number, query: string, mode: Mode, path = 
   return path + '?' + params
 }
 
-export function Content({ signOut, id, importing }: { signOut: () => void; id?: string; importing: boolean }) {
+export function Content({ username, signOut, id, importing }: { username: string; signOut: () => void; id?: string; importing: boolean }) {
   const location = useLocation()
   const params = new URL(location, window.location.origin).searchParams
   const [view, heading, , empty] = sections.find(([key]) => key === params.get('view')) ?? sections[0]
@@ -124,15 +124,40 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
   const [revision, refresh] = useState(0)
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState(true)
+  // Keep the toolbar and navigation mounted while changing the list.
+  const [listLocation, setListLocation] = useState(location)
+  if (listLocation !== location) {
+    setListLocation(location)
+    setValue(filter)
+    setMode(initialMode)
+    setSelected('')
+    setError('')
+    setPending(true)
+    setRanked(undefined)
+    setDetails(undefined)
+  }
   const editing = id || importing
-  const pages = (filter ? ranked?.results : library?.results) ?? []
+  const pages = pending ? [] : (filter ? ranked?.results : library?.results) ?? []
   const size = filter ? pageSize : 20
   const total = (filter ? ranked?.total : library?.total) ?? 0
   useLayoutEffect(() => {
     const tab = document.querySelector<HTMLElement>('.staff-nav [aria-current]')
-    if (tab?.parentElement) tab.parentElement.scrollLeft = Math.max(0, tab.offsetLeft - 12)
-  }, [view])
-  const last = Math.max(1, Math.ceil(total / size))
+    const nav = tab?.parentElement
+    if (!tab || !nav) return
+    const position = () => {
+      nav.style.setProperty('--tab-left', tab.offsetLeft + 'px')
+      nav.style.setProperty('--tab-width', tab.offsetWidth + 'px')
+      if (tab.offsetLeft < nav.scrollLeft || tab.offsetLeft + tab.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+        nav.scrollLeft = Math.max(0, tab.offsetLeft - 12)
+      }
+    }
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(nav)
+    for (const link of nav.children) observer.observe(link)
+    return () => observer.disconnect()
+  }, [view, filter])
+  const last = pending ? 1 : Math.max(1, Math.ceil(total / size))
   useLayoutEffect(() => {
     if (!pending && !editing) restoreListScroll()
   }, [pending, editing])
@@ -161,7 +186,7 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
         if (number > pages) navigate(listLink(view, pages, filter, mode), true)
         setError('')
       } catch (err) {
-        if (!signal.aborted) setError((err as Error).message)
+        if (!signal.aborted) { setLibrary(undefined); setError((err as Error).message) }
       } finally {
         if (!signal.aborted) setPending(false)
       }
@@ -219,7 +244,7 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
       <Link href="/" className="staff-brand">Folio</Link>
       <span className="staff-label">Staff</span>
       <Button variant="ghost" className="staff-account" title="Change password" aria-label="Change password" aria-haspopup="dialog" onClick={() => setPasswordOpen(true)}>
-        <KeyRound size={16}/>{library && <span className="staff-name">{library.username}</span>}
+        <KeyRound size={16}/><span className="staff-name">{username}</span>
       </Button>
       <Button asChild variant="ghost"><Link href="/"><Search size={16}/>Search</Link></Button>
       <Button variant="ghost" onClick={signOut}><LogOut size={16}/>Sign out</Button>
@@ -245,7 +270,7 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
           </Link>)}
       </nav>
       {error && !removing && <Notice error>{error} <Button onClick={() => refresh(n => n+1)}>Retry</Button></Notice>}
-      <section aria-label="Index results" aria-busy={pending}>
+      <section key={location} aria-label="Index results" aria-busy={pending}>
         <header className="index-summary">
           <h1>{filter ? 'Search results' : heading}</h1>
           {filter && ranked && <QueryRun query={filter} mode={mode} {...ranked} />}
@@ -260,7 +285,7 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
           const expanded = selected === key
           const starred = library?.pinned.includes(key)
           const editor = listLink(view, number, filter, mode, '/staff/pages/' + key)
-          return <PaperResult key={key} paper={paper} index={index} query={filter} href={editor}
+          return <PaperResult key={key} paper={paper} index={index} query={filter} mode={mode} href={editor}
             open={expanded} toggleAbstract={() => {
               setSelected(expanded ? '' : key)
               if (!expanded) activity(key, 'open').catch(err => setError(err.message))

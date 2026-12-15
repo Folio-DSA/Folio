@@ -1,7 +1,7 @@
 import { Button, Input } from './components/controls'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { Link } from './components/Link'
-import { navigate, useLocation } from './lib/navigation'
+import { navigate, restoreListScroll, useLocation } from './lib/navigation'
 import { Reader } from './features/papers/reader'
 import { Home } from './features/search/search'
 import { getApi, writeApi, type Session } from './lib/api'
@@ -14,15 +14,15 @@ import { DotGrid } from './components/dot-grid'
 
 
 
-function SignIn({ onSignIn }: { onSignIn: () => void }) {
+function SignIn({ onSignIn }: { onSignIn: (username: string | null) => void }) {
   const [error, setError] = useState('')
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     try {
-      await writeApi('/auth/login', 'POST', Object.fromEntries(form))
+      const session = await writeApi<Session>('/auth/login', 'POST', Object.fromEntries(form))
+      onSignIn(session.username)
     } catch (err) { setError((err as Error).message); return }
-    onSignIn()
     if (window.location.pathname === '/staff/sign-in') navigate('/staff', true)
   }
   return <main className="sign-in">
@@ -49,31 +49,43 @@ function App() {
 }
 
 function Routes({ path, location, params }: { path: string; location: string; params: URLSearchParams }) {
-  const [signedIn, setSignedIn] = useState<boolean>()
+  // Retain only the search that opened this reader, never preload a deep link.
+  const paper = path.match(/^\/paper\/([\w.-]+)$/)
+  const [lastSearch, setLastSearch] = useState<string>()
+  const search = path === '/search' ? location
+    : paper && history.state?.from === lastSearch ? lastSearch : undefined
+  if (search !== lastSearch) setLastSearch(search)
+  useLayoutEffect(() => {
+    if (path === '/search') restoreListScroll()
+  }, [path])
+
+  const [username, setUsername] = useState<string | null>()
   useEffect(() => {
     const controller = new AbortController()
-    const expire = () => setSignedIn(false)
+    const expire = () => setUsername(null)
     window.addEventListener('session-expired', expire)
     getApi<Session>('/auth/session', controller.signal)
-      .then(session => setSignedIn(session.authenticated))
+      .then(session => setUsername(session.authenticated ? session.username : null))
       .catch(() => { if (!controller.signal.aborted) expire() })
     return () => { controller.abort(); window.removeEventListener('session-expired', expire) }
   }, [])
-  const signIn = () => setSignedIn(true)
   const signOut = async () => {
-    try { await writeApi('/auth/logout', 'POST'); setSignedIn(false); navigate('/') }
+    try { await writeApi('/auth/logout', 'POST'); setUsername(null); navigate('/') }
     catch (err) { window.alert((err as Error).message) }
   }
-  if (signedIn === undefined && path.startsWith('/staff')) return <main role="status">Checking session…</main>
+  if (username === undefined && path.startsWith('/staff')) return <main role="status">Checking session…</main>
   const editor = path.match(/^\/staff\/pages\/([\w-]+)$/)
   if (editor || ['/staff', '/staff/sign-in', '/staff/import'].includes(path)) {
-    return signedIn ? <Content key={location} id={editor?.[1]} importing={path === '/staff/import'} signOut={signOut} /> : <SignIn onSignIn={signIn} />
+    return username ? <Content username={username} key={editor || path === '/staff/import' ? location : 'desk'} id={editor?.[1]} importing={path === '/staff/import'} signOut={signOut} /> : <SignIn onSignIn={setUsername} />
   }
-  if (path === '/' || path === '/search') {
-    return <Home search={path === '/search' ? location : undefined} staff={!!signedIn} signOut={signOut} />
+  if (path === '/' || search || paper) {
+    return <>
+      {(!paper || search) && <div className={paper ? 'parked-search' : undefined} inert={!!paper}>
+        <Home search={search} staff={!!username} signOut={signOut} />
+      </div>}
+      {paper && <Reader id={paper[1]} key={paper[1]} params={params} />}
+    </>
   }
-  const paper = path.match(/^\/paper\/([\w.-]+)$/)
-  if (paper) return <Reader id={paper[1]} key={paper[1]} params={params} />
   return <main className="empty"><h1>Page not found</h1><Button asChild variant="outline"><Link href="/">Back to search</Link></Button></main>
 }
 
