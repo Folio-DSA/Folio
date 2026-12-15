@@ -20,7 +20,7 @@ Visitors and staff use the same search endpoint and result component. Staff coll
 
 ## Data and sessions
 
-See [the API contract](backend.md). Search, filters, staff sign-in, editing, import and abstract previews use Django. Staff sign in at `/staff` with a username and password provided manually by an administrator. The editor requires the Staff group or a superuser account. A reader open counts as a view, including reloads. Editing a paper does not count.
+See [the API contract](backend.md). Search, filters, staff sign-in, editing, import and abstract previews use Django. The page checks `/search/capabilities` and disables Meaning mode when the active index has no semantic vectors. Staff sign in at `/staff` with a username and password provided manually by an administrator. The editor requires the Staff group or a superuser account. A reader open counts as a view, including reloads. Editing a paper does not count.
 
 Use `/search?source=demo&q=graph` for explicit sample data. Live errors stay visible. Staff stars are personal and available in the workspace.
 

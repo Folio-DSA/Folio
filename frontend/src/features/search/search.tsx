@@ -3,8 +3,8 @@ import { Atom, BookOpen, BrainCircuit, ChevronDown, Network, Orbit } from 'lucid
 import { Badge, Button, NativeSelect, Textarea } from '../../components/controls'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  arxivLink, citation, examples, filterKeys, filterLabels, matchTerms, pageSize, paperLink, runSearchTitles, getPaperDetails,
-  searchLink, searchOptions, sortOptions, stem, subjects, words,
+  arxivLink, citation, examples, filterKeys, filterLabels, getSearchCapabilities, matchTerms, pageSize,
+  paperLink, getPaperDetails, runSearchTitles, searchLink, searchOptions, sortOptions, stem, subjects, words,
   type FilterKey, type Filters, type Mode, type Paper, type ResultSet, type SearchOptions, type Sort,
 } from '../../lib/data'
 import { writeApi } from '../../lib/api'
@@ -21,11 +21,25 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
     ? searchOptions(new URL(initialSearch, window.location.origin).searchParams) : undefined)
   const [mode, setMode] = useState<Mode>(options?.mode ?? 'keyword')
   const [value, setValue] = useState(options?.query ?? '')
+  const [semanticAvailable, setSemanticAvailable] = useState(true)
   const title = useRef<HTMLHeadingElement>(null)
   const header = useRef<HTMLElement>(null)
   const shortcuts = useRef<HTMLDivElement>(null)
   const previous = useRef<DOMRect[]>([])
   const active = Boolean(options)
+  useEffect(() => {
+    const controller = new AbortController()
+    getSearchCapabilities(controller.signal)
+      .then(capabilities => {
+        setSemanticAvailable(capabilities.semantic)
+        if (!capabilities.semantic) {
+          setMode(current => current === 'semantic' ? 'keyword' : current)
+          setOptions(current => current?.mode === 'semantic' ? { ...current, mode: 'keyword' } : current)
+        }
+      })
+      .catch(() => { /* Keep the default mode available if the check fails. */ })
+    return () => controller.abort()
+  }, [])
   const capture = () => {
     previous.current = [title.current!, header.current!].map(element => element.getBoundingClientRect())
   }
@@ -86,6 +100,7 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
         <h1 ref={title} className="home-heading"><button type="button" onClick={reset}>Folio</button></h1>
         <div className="search-field">
           <SearchBar query={options?.query} value={value} onValue={setValue} mode={mode}
+            semanticAvailable={semanticAvailable}
             onMode={next => { setMode(next); if (options) start({ ...options, mode: next, page: 1 }) }} onSubmit={submit} />
         </div>
       </header>
@@ -156,9 +171,46 @@ function CitationForm({ paper }: { paper: Paper }) {
   </>
 }
 
-function MatchDetails({ paper, query }: { paper: Paper; query: string }) {
+function SemanticMatchTable({ paper, id, open }: { paper: Paper; id: string; open: boolean }) {
+  const terms = paper.semantic_match ?? []
+  const score = Math.round((paper.score ?? 0) * 100)
+  return <div className="match-breakdown semantic-match" id={id} inert={!open}>
+    <div>
+      <p className="semantic-match-summary">
+        <strong>{score}% meaning match</strong>
+      </p>
+      {terms.length ? <table>
+        <caption>Related words found in this paper only</caption>
+        <thead><tr><th scope="col">Search term</th><th scope="col">Related Terms</th></tr></thead>
+        <tbody>{terms.map(item => <tr key={item.term}>
+          <th scope="row">{item.term}</th>
+          <td>{!item.known
+            ? <span className="semantic-none">Not in the embedding vocabulary — ignored</span>
+            : item.related.length
+              ? <span className="semantic-related-list">{item.related.map(related => <span key={related.term} className="semantic-related"
+                data-exact={related.exact || undefined}
+                title={related.exact ? 'Exact match in this paper' : `Word-vector similarity ${Math.round(related.score * 100)}%`}>
+                {related.term}<small>{related.exact ? 'exact' : Math.round(related.score * 100) + '%'}</small>
+              </span>)}</span>
+              : <span className="semantic-none">No closely related words found in this paper</span>}</td>
+        </tr>)}</tbody>
+      </table> : <p className="semantic-none">No query words are in the embedding vocabulary.</p>}
+    </div>
+  </div>
+}
+
+function MatchDetails({ paper, query, mode }: { paper: Paper; query: string; mode: Mode }) {
   const [open, setOpen] = useState(false)
   const id = useId()
+  if (mode === 'semantic') {
+    return <>
+      <button type="button" className="result-action match-toggle" aria-expanded={open}
+        aria-controls={id} onClick={() => setOpen(!open)}>
+        Match details <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      <SemanticMatchTable paper={paper} id={id} open={open} />
+    </>
+  }
   const terms = [...new Set(words(query).map(stem))]
   if (!terms.length) return null
   const title = words(paper.title).map(stem)
@@ -229,6 +281,7 @@ type PaperResultProps = {
   index: number
   href: string
   query: string
+  mode?: Mode
   open: boolean
   toggleAbstract: () => void
   detailsPending?: boolean
@@ -237,7 +290,7 @@ type PaperResultProps = {
   actions?: ReactNode
 }
 
-export function PaperResult({ paper, index, href, query, open, toggleAbstract, detailsPending = false, metadata, status, actions }: PaperResultProps) {
+export function PaperResult({ paper, index, href, query, mode = 'keyword', open, toggleAbstract, detailsPending = false, metadata, status, actions }: PaperResultProps) {
   const source = arxivLink(paper)
   const category = paper.categories?.trim().split(/\s+/)[0]
   const abstractId = 'result-abstract-' + paper.id
@@ -274,7 +327,7 @@ export function PaperResult({ paper, index, href, query, open, toggleAbstract, d
       {status}
       {query && (detailsPending
         ? <button type="button" className="result-action match-toggle" disabled>Match details <ChevronDown size={16} aria-hidden="true" /></button>
-        : <MatchDetails paper={paper} query={query} />)}
+        : <MatchDetails paper={paper} query={query} mode={mode} />)}
     </div>
     {actions}
     {citing !== undefined && <Citation paper={paper} open={citing} close={() => setCiting(false)} />}
@@ -348,8 +401,12 @@ function Results({ options, onChange }: { options: SearchOptions; onChange: (opt
     <section aria-label="Search results" aria-busy={!error && (!data || detailsPending)}>
       <header className="result-summary">
         <div className="result-summary-main">
-          <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? <><strong>{data.total} {data.total === 1 ? 'result' : 'results'}</strong>
-            {options.query && <span> for “{options.query}”</span>}</> : error ? 'Search results' : 'Loading…'}</h2>
+          <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? options.mode === 'semantic'
+            ? <><strong>Top {data.total} {data.total === 1 ? 'match' : 'matches'}</strong>
+              {options.query && <span> for “{options.query}”</span>}</>
+            : <><strong>{data.total} {data.total === 1 ? 'result' : 'results'}</strong>
+              {options.query && <span> for “{options.query}”</span>}</>
+            : error ? 'Search results' : 'Loading…'}</h2>
           {data && <QueryRun query={options.query} mode={options.mode} {...data} />}
           <div className="row result-settings"><label className="sort">Sort by<NativeSelect aria-label="Sort by" value={options.sort} onChange={e => update({ sort: e.target.value as Sort })}>
             {Object.entries(sortOptions).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
@@ -384,7 +441,7 @@ function Results({ options, onChange }: { options: SearchOptions; onChange: (opt
           setExpanded(next)
         }
         return <PaperResult key={paper.id} paper={paper} index={index} href={href} detailsPending={detailsPending}
-          query={options.query} open={open} toggleAbstract={toggleAbstract} />
+          query={options.query} mode={options.mode} open={open} toggleAbstract={toggleAbstract} />
       })}
       {data && data.total > 0 && !data.results.length && <div className="empty"><h2>No papers on this page</h2>
         <Button variant="outline" onClick={() => update({ page: 1 })}>Go to first page</Button>
