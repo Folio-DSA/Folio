@@ -43,12 +43,26 @@ make verify INDEX_DIR="$out"
 
 ## Optional semantic search
 
-Place the GloVe text file in `data/datasets/raw/` and run the following after building the full index. Restart Django to load the vectors.
+Meaning search uses the optional `docvecs.f32` and `glove.vec` files in the active index. Place the GloVe text file in `data/datasets/raw/` and build the vectors after building the index. Restart Django to load them.
+
+```sh
+make semantic
+```
+
+To use another index or GloVe path, override the variables:
+
+```sh
+make semantic INDEX_DIR=data/indexes/mini GLOVE=path/to/glove.6B.100d.txt
+```
+
+Individual steps are available when needed:
 
 ```sh
 python -m engine.scripts.build.build_glove_subset --glove data/datasets/raw/glove.6B.100d.txt --index-dir data/indexes/full
 python -m engine.scripts.build.build_docvecs --index-dir data/indexes/full
 ```
+
+`glove.vec` and `glove.json` hold the GloVe subset. `docvecs.f32` and `docvecs.json` hold one normalised vector per base-index paper. Without all four files, keyword search still works and the API reports meaning search as unavailable.
 
 ## Maintenance
 

@@ -345,8 +345,41 @@ a.result-action { width: 66px; }
 .match-breakdown th:first-child { text-align: left; width: 54%; overflow-wrap: anywhere; }
 .match-breakdown thead { color: var(--muted-foreground); background: var(--background); }
 .match-breakdown tbody th { color: var(--selection); font-weight: 500; }
+.semantic-match-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 4px 0 12px;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.semantic-match-summary strong { color: var(--foreground); font-weight: 600; }
+.semantic-match th:first-child { width: 24%; }
+.semantic-match :is(th, td) { text-align: left; }
+.semantic-related-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.semantic-related {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--canvas-line);
+  border-radius: var(--radius-pill);
+  color: var(--foreground);
+}
+.semantic-related small { color: var(--muted-foreground); font-size: 11px; }
+.semantic-related[data-exact] {
+  border-color: color-mix(in srgb, var(--selection) 45%, var(--canvas-line));
+  background: color-mix(in srgb, var(--selection) 12%, transparent);
+  color: var(--selection);
+}
+.semantic-related[data-exact] small { color: inherit; }
+.semantic-none { color: var(--muted-foreground); }
 @media(max-width: 480px) {
   .match-breakdown th:first-child { width: 42%; }
+  .match-breakdown.semantic-match th:first-child { width: 32%; }
   .match-breakdown :is(th,td) { padding-inline: 6px; }
   .result-action.match-toggle { width: 118px; }
 }

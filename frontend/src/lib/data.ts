@@ -17,6 +17,12 @@ export const examples = ['Graph neural networks', 'Quantum error correction', 'D
 export function subjectName(code: string) { return subjects.find(subject => subject[1] === code)?.[0] ?? code }
 export const pageSize = 10
 
+export type SemanticMatchTerm = {
+  term: string
+  known: boolean
+  related: Array<{ term: string; score: number; exact: boolean }>
+}
+
 export type Paper = {
   kind?: 'paper' | 'page'
   id: number | string
@@ -34,6 +40,7 @@ export type Paper = {
   access?: string
   original?: string
   license?: string
+  semantic_match?: SemanticMatchTerm[]
 }
 
 export type SearchOptions = { query: string; mode: Mode; sort: Sort; page: number; filters: Filters; demo: boolean }
@@ -151,6 +158,12 @@ export async function runSearch(options: SearchOptions, signal: AbortSignal): Pr
   if (options.demo) return mockSearch(options)
   const data = await getApi<Pick<ResultSet, 'total' | 'page' | 'results' | 'elapsed'>>(searchLink(options), signal)
   return { ...data, demo: false, sample: false }
+}
+
+export type SearchCapabilities = { semantic: boolean }
+
+export function getSearchCapabilities(signal?: AbortSignal): Promise<SearchCapabilities> {
+  return getApi<SearchCapabilities>('/search/capabilities', signal)
 }
 
 export async function getPaper(id: string, signal: AbortSignal): Promise<Paper> {

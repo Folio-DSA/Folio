@@ -1,4 +1,5 @@
 import atexit
+import logging
 import os
 import threading
 import time
@@ -21,7 +22,9 @@ from engine.trie import Trie
 
 PAGE_SIZE = 10
 CACHE_BYTES = 64 * 1024 * 1024
+SEMANTIC_FILES = ("docvecs.f32", "docvecs.json", "glove.vec", "glove.json")
 
+logger = logging.getLogger(__name__)
 _state = {}
 _lock = threading.RLock()  # one request at a time touches the index (simple and safe)
 
@@ -53,12 +56,13 @@ def get_ranker():
             _state["ranker"] = Ranker(engine, d)
             _state["trie"] = Trie(engine.lexicon)
             _state["semantic"] = None
-            if os.path.exists(os.path.join(d, "docvecs.f32")) and os.path.exists(
-                os.path.join(d, "glove.vec")
-            ):
-                _state["semantic"] = SemanticSearch(
-                    engine, _state["ranker"], d, GloveVectors(d)
-                )
+            if all(os.path.exists(os.path.join(d, name)) for name in SEMANTIC_FILES):
+                try:
+                    _state["semantic"] = SemanticSearch(
+                        engine, _state["ranker"], d, GloveVectors(d)
+                    )
+                except (OSError, ValueError, KeyError) as error:
+                    logger.warning("Semantic search disabled for %s: %s", d, error)
         return _state["ranker"]
 
 
@@ -175,9 +179,10 @@ def search(request, ranker, count=False):
         hits = enumerate([0] * len(docs))
     elif f["mode"] == "semantic":
         if _state["semantic"] is None:
-            return Response({"detail": "Semantic index unavailable."}, status=503)
-        rows = _state["semantic"].search_with_snippets(q, limit=len(docs))["results"]
-        hits = ((row["id"], row["score"]) for row in rows)
+            return Response(
+                {"detail": "Meaning search is not available for this index."}, status=503
+            )
+        hits = _state["semantic"].search(q, limit=len(docs))["results"]
     else:
         hits = ranker.search(q, limit=len(docs))["results"]
     data = load()
@@ -221,14 +226,18 @@ def search(request, ranker, count=False):
             if "text" in doc
             else ranker.papers.raw(doc["id"]).get("abstract", "")
         )
-        output.append(
-            dict(
-                record,
-                score=round(score, 4),
-                snippet=make_snippet(text, tokenize(q)),
-                abstract=text,
-            )
+        item = dict(
+            record,
+            score=round(score, 4),
+            snippet=make_snippet(text, tokenize(q)),
+            abstract=text,
         )
+        if q and f["mode"] == "semantic" and _state["semantic"] is not None:
+            try:
+                item["semantic_match"] = _state["semantic"].explain(q, doc["id"])
+            except (KeyError, IndexError, OSError, ValueError):
+                item["semantic_match"] = []
+        output.append(item)
     return Response(
         {
             "total": len(results),
@@ -237,6 +246,12 @@ def search(request, ranker, count=False):
             "elapsed": round((time.perf_counter() - started) * 1000, 2),
         }
     )
+
+
+@api_view(["GET"])
+@indexed
+def capabilities(request, ranker):
+    return Response({"semantic": _state["semantic"] is not None})
 
 
 @api_view(["GET"])

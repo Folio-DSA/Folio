@@ -13,10 +13,11 @@ type BarProps = {
   mode: Mode
   onMode: (mode: Mode) => void
   onSubmit: (query: string) => void
+  semanticAvailable?: boolean
 }
 
 export function SearchBar(props: BarProps) {
-  const { value, onValue, query, mode } = props
+  const { value, onValue, query, mode, semanticAvailable = true } = props
   const bar = useRef<HTMLFormElement>(null)
   useLayoutEffect(() => connectBars(bar.current!), [])
 
@@ -65,8 +66,9 @@ export function SearchBar(props: BarProps) {
       <Tooltip content="Search by keyword">
         <Button variant="ghost" size="icon" type="button" aria-label="Keyword" aria-pressed={mode === 'keyword'} onClick={() => props.onMode('keyword')}><Icon name="search" size={21} /></Button>
       </Tooltip>
-      <Tooltip content="Search by meaning">
-        <Button variant="ghost" size="icon" type="button" aria-label="Meaning" aria-pressed={mode === 'semantic'} onClick={() => props.onMode('semantic')}><Icon name="meaning" size={21} /></Button>
+      <Tooltip content={semanticAvailable ? 'Search by meaning' : 'Meaning search is not available for this index'}>
+        <Button variant="ghost" size="icon" type="button" aria-label="Meaning" aria-pressed={mode === 'semantic'}
+          disabled={!semanticAvailable} onClick={() => props.onMode('semantic')}><Icon name="meaning" size={21} /></Button>
       </Tooltip>
     </div>
     <span aria-hidden="true" className="mode-divider" />

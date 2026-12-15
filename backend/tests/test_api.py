@@ -48,7 +48,7 @@ def c(settings, tmp_path, monkeypatch, admin_user):
 
 def test_search_shape_and_ranking(c):
     r = c.get("/search", data={"q": "graph"}).json()
-    assert set(r) == {"total", "page", "results"}
+    assert set(r) == {"total", "page", "results", "elapsed"}
     assert r["total"] == 3
     assert set(r["results"][0]) >= {"id", "title", "abstract", "snippet", "score"}
     first = r["results"][0]
@@ -85,9 +85,16 @@ def test_paper(c):
 
 
 def test_semantic_mode(c):
+    assert c.get("/search/capabilities").json() == {"semantic": True}
     r = c.get("/search", data={"q": "fruit", "mode": "semantic"}).json()
-    assert set(r) == {"total", "page", "results"}
+    assert set(r) == {"total", "page", "results", "elapsed"}
     assert {x["id"] for x in r["results"][:2]} == {8, 9}
+    match = next(x for x in r["results"] if x["id"] == 8)["semantic_match"]
+    assert match[0]["term"] == "fruit" and match[0]["known"]
+    assert {item["term"] for item in match[0]["related"]} & {"kiwi", "mango"}
+    assert all("exact" in item for item in match[0]["related"])
+    keyword = c.get("/search", data={"q": "graph"}).json()
+    assert all("semantic_match" not in x for x in keyword["results"])
 
 
 def test_semantic_not_built_gives_503(c):
@@ -95,11 +102,21 @@ def test_semantic_not_built_gives_503(c):
     saved = app_main._state["semantic"]
     app_main._state["semantic"] = None
     try:
-        assert (
-            c.get("/search", data={"q": "fruit", "mode": "semantic"}).status_code == 503
-        )
+        assert c.get("/search/capabilities").json() == {"semantic": False}
+        response = c.get("/search", data={"q": "fruit", "mode": "semantic"})
+        assert response.status_code == 503
+        assert response.json()["detail"] == "Meaning search is not available for this index."
     finally:
         app_main._state["semantic"] = saved
+
+
+def test_corrupt_semantic_files_disable_meaning_without_breaking_search(
+    c, tmp_path
+):
+    app_main.close_index()
+    (tmp_path / "glove.json").write_text("{broken", encoding="utf8")
+    assert c.get("/search/capabilities").json() == {"semantic": False}
+    assert c.get("/search", data={"q": "graph"}).status_code == 200
 
 
 def test_add_paper_is_searchable_everywhere(c):
