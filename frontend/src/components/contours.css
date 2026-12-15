@@ -1,17 +1,15 @@
 #root {
+  position: relative;
   isolation: isolate;
   min-height: 100dvh;
 }
 .dot-grid {
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
+  position: absolute;
+  left: 0;
   width: 100%;
-  height: 100%;
 }
 .contours {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   width: 100%;
@@ -20,6 +18,14 @@
   z-index: -1;
   pointer-events: none;
 }
+.grid-window {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  z-index: -2;
+}
+
 .contours path {
   fill: none;
   stroke: #344740;
@@ -35,10 +41,11 @@
 }
 .corner path { stroke: #484848; }
 .corner path:nth-child(even) { stroke: var(--selection); stroke-width: 2; }
-.corner { transition: opacity 180ms; }
-.contours[data-compact="true"] .corner { opacity: 0; }
-@media (max-width: 983px) {
-  .reader { padding-top: 30px; }
+@media (width < 1160px) {
+  .reader { padding-top: 68px; }
+}
+@media (width < 1240px) {
+  .workspace { padding-top: 68px; }
 }
 .contours[data-compact="true"] .trace path:not(.highlight) { opacity: .65; }
 
@@ -57,3 +64,17 @@
   stroke: #ff74ba;
   stroke-dasharray: 4 3;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tile-entry, .tile-corner {
+    transform-box: fill-box;
+    animation: tile-enter 560ms var(--ease) backwards;
+  }
+  .tile-corner { animation-name: corner-enter; }
+  [data-exiting] .tile-entry { animation: tile-exit 360ms var(--ease) forwards; }
+  [data-exiting] .tile-corner { animation: corner-exit 360ms var(--ease) forwards; }
+}
+@keyframes tile-enter { from { transform: translateX(-105%); } }
+@keyframes corner-enter { from { transform: translateX(50vw); } }
+@keyframes tile-exit { to { transform: translateX(-105%); } }
+@keyframes corner-exit { to { transform: translateX(50vw); } }

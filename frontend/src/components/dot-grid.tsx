@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { firstColumn, spacing } from './contour-art'
+import { firstDot, spacing } from './contour-art'
 
+const chunk = 10 * spacing
 const clearance = 10
 const reach = 105
 const componentSelector = [
@@ -21,6 +22,7 @@ export function DotGrid() {
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     let pointer: { x: number; y: number } | undefined
     let bounds: DOMRect[] = []
+    let canvasTop = 0
     let geometryDirty = true
     let dots: { x: number; y: number }[] = []
     let frame = 0
@@ -54,12 +56,11 @@ export function DotGrid() {
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
       for (const shape of lines.querySelectorAll<SVGGeometryElement>('.trace path, .trace circle, .corner path')) {
-        if (lines.getAttribute('data-compact') === 'true' && shape.closest('.corner')) continue
         const matrix = shape.getScreenCTM()
         if (!matrix) continue
         const style = getComputedStyle(shape)
         ctx.setTransform(scale, 0, 0, scale, 0, 0)
-        ctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f)
+        ctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f - canvasTop)
         if (shape instanceof SVGCircleElement) {
           ctx.beginPath()
           ctx.arc(parseFloat(style.cx), parseFloat(style.cy), shape.r.baseVal.value + clearance, 0, Math.PI * 2)
@@ -83,6 +84,13 @@ export function DotGrid() {
         canvas.height = Math.round(height * scale)
       }
       if (geometryDirty) {
+        // Move a bounded canvas in page coordinates, with extra rows on
+        // both ends so normal scrolling moves the dots natively.
+        const lines = document.querySelector('.contours')
+        const offset = canvas.parentElement!.getBoundingClientRect().top
+        const top = Math.max(0, Math.floor(-offset / chunk) - 1) * chunk
+        canvas.style.top = top + 'px'
+        canvasTop = canvas.getBoundingClientRect().top
         const elements = [...content!.querySelectorAll(componentSelector), ...document.querySelectorAll('.modal')]
         const components = new Set(elements)
         bounds = elements.filter(element => {
@@ -97,15 +105,15 @@ export function DotGrid() {
           text.selectNodeContents(element)
           return [...text.getClientRects()]
         }).filter(box =>
-          box.width && box.height && box.bottom >= -clearance && box.top <= height + clearance)
-        updateCutouts(document.querySelector('[data-contour-cutouts]'),
-          -(document.querySelector('.contours')?.getBoundingClientRect().top ?? 0))
+          box.width && box.height && box.bottom >= canvasTop - clearance && box.top <= canvasTop + height + clearance)
+        updateCutouts(lines?.querySelector('[data-contour-cutouts]') ?? null, -offset)
         updateCutouts(showBounds ? debug.current : null)
         debug.current?.toggleAttribute('data-visible', showBounds)
         dots = []
-        const startX = firstColumn(width)
-        for (let y = spacing / 2; y < height; y += spacing) {
-          const row = bounds.filter(box => y >= box.top - clearance && y <= box.bottom + clearance)
+        const startX = firstDot(width)
+        const startY = firstDot(document.documentElement.clientHeight)
+        for (let y = startY; y < height; y += spacing) {
+          const row = bounds.filter(box => y + canvasTop >= box.top - clearance && y + canvasTop <= box.bottom + clearance)
           for (let x = startX; x < width; x += spacing) {
             if (!row.some(box => x >= box.left - clearance && x <= box.right + clearance)) dots.push({ x, y })
           }
@@ -117,7 +125,7 @@ export function DotGrid() {
       context.clearRect(0, 0, width, height)
       const quietDots = new Path2D()
       for (const { x, y } of dots) {
-        const distance = pointer ? Math.hypot(x - pointer.x, y - pointer.y) : reach
+        const distance = pointer ? Math.hypot(x - pointer.x, y + canvasTop - pointer.y) : reach
         const strength = Math.max(0, 1 - distance / reach)
         if (!strength) {
           quietDots.moveTo(x + .9, y)
@@ -164,10 +172,10 @@ export function DotGrid() {
     resize.observe(canvas)
     changes.observe(content, { childList: true, subtree: true, characterData: true, attributes: true })
     changes.observe(document.body, { childList: true })
-    const linework = document.querySelector('.contours')
-    if (linework) resize.observe(linework)
+    window.addEventListener('contours-layout', measure)
     window.addEventListener('popstate', measure)
     window.addEventListener('transitionrun', onLineTransition, true)
+    window.addEventListener('animationstart', onLineTransition, true)
     content.addEventListener('animationend', measure)
     content.addEventListener('search-layout-settled', measure)
     window.addEventListener('pointermove', move, { passive: true })
@@ -181,8 +189,10 @@ export function DotGrid() {
       cancelAnimationFrame(frame)
       if (debugWindow.debugBounds === toggleBounds) delete debugWindow.debugBounds
       resize.disconnect()
+      window.removeEventListener('contours-layout', measure)
       window.removeEventListener('popstate', measure)
       window.removeEventListener('transitionrun', onLineTransition, true)
+      window.removeEventListener('animationstart', onLineTransition, true)
       content.removeEventListener('animationend', measure)
       content.removeEventListener('search-layout-settled', measure)
       changes.disconnect()
@@ -195,7 +205,7 @@ export function DotGrid() {
   }, [])
 
   return <>
-    <canvas ref={grid} className="dot-grid" aria-hidden="true" />
+    <div className="grid-window" aria-hidden="true"><canvas ref={grid} className="dot-grid" style={{ height: `calc(100dvh + ${2 * chunk}px)` }} /></div>
     <svg ref={debug} className="decoration-bounds" aria-hidden="true" />
   </>
 }

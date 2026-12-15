@@ -1,29 +1,46 @@
 import { useLayoutEffect, useState } from 'react'
-import { art, firstColumn, spacing, type Point, type Route } from './contour-art'
+import { art, pageSections, spacing, targets, type Frame, type TileTrace, type Point, type Route, type View } from './contour-art'
 import './contours.css'
 
-function Trace({ route, project }: { route: Route; project: (point: Point) => Point }) {
-  const [[x, y], [a], [b], [end, finish]] = route.map(project)
+function Trace({ route, project, motif = 'slope' }: {
+  route: Route
+  project: (point: Point) => Point
+  motif?: TileTrace['motif']
+}) {
+  const [[a, y], [b], [end, finish]] = route.map(project)
   const dy = Math.sign(finish - y) * 8
-  // Keep identical path commands across views so interrupted moves interpolate too.
-  return <g className="trace">
+  const fork = motif === 'fork'
+  const turn = motif === 'wave' ? -1 : motif === 'step' ? 1 : 0
+  const terminal = finish + turn * 2 * spacing
+  return <g className="trace" data-motif={motif}>
     {[-1, 0, 1].map(index => {
       const start = y + index * 10
-      const stop = finish + index * 10
-      return <path key={index} d={[
-        `M ${x} ${start} H ${a - 10}`,
+      const stop = finish + index * (fork ? spacing : 10)
+      const parts = [
+        `M -1 ${start} H ${a - 10}`,
         `Q ${a} ${start} ${a + 8} ${start + dy}`,
         `L ${b - 8} ${stop - dy}`,
         `Q ${b} ${stop} ${b + 10} ${stop}`,
-        `H ${end - Math.abs(index) * 16}`,
-      ].join(' ')} />
+      ]
+      if (turn) {
+        const c = b + spacing
+        const d = c + 2 * spacing
+        const target = terminal + index * 10
+        parts.push(
+          `H ${c - 10} Q ${c} ${stop} ${c + 8} ${stop + turn * 8}`,
+          `L ${d - 8} ${target - turn * 8} Q ${d} ${target} ${d + 10} ${target}`,
+        )
+      }
+      parts.push(`H ${end - Math.abs(index) * (fork ? spacing : 16)}`)
+      return <path key={index} d={parts.join(' ')} />
     })}
-    <path className="highlight" d={`M ${b + 10} ${finish} H ${end}`} />
-    <circle cx={end} cy={finish} r="3" />
+    <path className="highlight" d={`M ${turn ? end - 34 : b + 10} ${terminal} H ${end}`} />
+    <circle cx={end} cy={terminal} r="3" />
+    {fork && [-1, 1].map(i => <circle key={i} cx={end - spacing} cy={terminal + i * spacing} r="2" />)}
   </g>
 }
 
-function currentView(path: string): keyof typeof art | undefined {
+function currentView(path: string): View | undefined {
   const screen = document.querySelector('.search-screen')
   if (screen) return screen.classList.contains('showing-results') ? 'results' : 'home'
   if (document.querySelector('.sign-in')) return 'signIn'
@@ -32,44 +49,92 @@ function currentView(path: string): keyof typeof art | undefined {
 }
 
 export function Contours({ path }: { path: string }) {
-  const [frame, setFrame] = useState<{ view: keyof typeof art; width: number; height: number }>()
+  const [frame, setFrame] = useState<Frame & { exiting?: Frame }>()
   useLayoutEffect(() => {
-    const update = () => {
-      const view = currentView(path)
-      const { clientWidth: width, clientHeight: height } = document.documentElement
-      setFrame(view && { view, width, height })
-    }
-    update()
-    const observer = new MutationObserver(update)
     const content = document.querySelector('.app-content')
-    if (content) observer.observe(content, { childList: true })
-    const screen = document.querySelector('.search-screen')
-    if (screen) observer.observe(screen, { attributeFilter: ['class'] })
-    window.addEventListener('resize', update)
+    if (!content) return
+    let pending = 0
+
+    const update = () => {
+      pending = 0
+      if (content.querySelector('main[role="status"], .reader > .reader-width > p[role="status"], .workspace-main > p[role="status"]')) return
+      const view = currentView(path)
+      if (!view) return setFrame(undefined)
+      const { clientWidth: width, clientHeight: height } = document.documentElement
+      const loadingList = content.querySelector('.results > [aria-busy="true"], .desk > [aria-busy="true"]')
+      const measuredHeight = Math.max(height, content.clientHeight)
+      // Layout offsets exclude the temporary transforms on entering controls.
+      const rows = targets[view].map(selector => {
+        const target = content.querySelector<HTMLElement>(selector)
+        if (!target) return
+        let y = target.offsetHeight / 2
+        for (let node: HTMLElement | null = target; node && node.id !== 'root'; node = node.offsetParent as HTMLElement | null) {
+          y += node.offsetTop
+        }
+        return Math.round((y - height / 2) / spacing)
+      })
+      setFrame(previous => {
+        // Replacing a list temporarily collapses it to the header. Keep the
+        // previous tiles mounted until the new list has its actual height.
+        const pageHeight = loadingList
+          ? (previous?.view === view ? previous.pageHeight : height)
+          : measuredHeight
+        if (previous?.view === view && previous.width === width && previous.height === height &&
+            previous.pageHeight === pageHeight && rows.every((row, i) => row === previous.rows[i])) return previous
+        const exiting = view === 'home' && previous?.view === 'results' &&
+          !matchMedia('(prefers-reduced-motion: reduce)').matches ? previous : undefined
+        return { view, width, height, pageHeight, rows, exiting }
+      })
+    }
+
+    const schedule = () => {
+      if (!pending) pending = requestAnimationFrame(update)
+    }
+    const observer = new MutationObserver(schedule)
+    observer.observe(content, { childList: true, subtree: true, attributeFilter: ['class', 'aria-busy'] })
+    const resize = new ResizeObserver(schedule)
+    resize.observe(content)
+    content.addEventListener('search-layout-settled', schedule)
+    window.addEventListener('resize', schedule)
+    update()
     return () => {
+      cancelAnimationFrame(pending)
       observer.disconnect()
-      window.removeEventListener('resize', update)
+      resize.disconnect()
+      content.removeEventListener('search-layout-settled', schedule)
+      window.removeEventListener('resize', schedule)
     }
   }, [path])
 
+  // Keep the outgoing tiles mounted until their slide finishes.
+  useLayoutEffect(() => {
+    if (!frame?.exiting) return
+    const exits = document.querySelectorAll('.contours [data-exiting]')
+    const animations = Array.from(exits).flatMap(group => group.getAnimations({ subtree: true }))
+    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      setFrame(current => current === frame ? { ...frame, exiting: undefined } : current)
+    })
+  }, [frame])
+
+  // A frame may mount after the grid's initial measurement.
+  useLayoutEffect(() => {
+    window.dispatchEvent(new Event('contours-layout'))
+  }, [frame])
+
   if (!frame) return null
   const { view, width, height } = frame
-  const layout = art[view]
-  const tight = width < (view === 'home' || view === 'signIn' ? 1230 : 1360) || height < 560
-  const [left, right] = view === 'content' && width <= 780
-    ? art.content.mobile
-    : tight ? layout.compact : [layout.left, layout.right]
-  const rows = Math.ceil((height - spacing / 2) / spacing)
+  const { left, right, upper, lower, compact } = art(frame)
   const project = ([column, row]: Point): Point => [
-    firstColumn(width) + column * spacing,
-    ((row < 0 ? rows + row : row) + .5) * spacing,
+    width / 2 + column * spacing,
+    height / 2 + row * spacing,
   ]
-  const [upperX, upperY] = project(layout.upper)
-  const [lowerX, lowerY] = project(layout.lower)
-  const span = (view === 'home' ? 6 : 2) * spacing
-  const depth = (view === 'home' ? 4 : 3) * spacing
+  const tiles = frame.exiting ?? frame
+  const sections = tiles.view === 'home' || tiles.view === 'signIn'
+    ? [] : pageSections(tiles, art(tiles).lower?.[1] ?? 0)
+  const span = (view === 'home' && !compact ? 6 : 2) * spacing
+  const depth = (compact ? 2 : view === 'home' ? 4 : 3) * spacing
 
-  return <svg className="contours" aria-hidden="true" data-view={view} data-compact={tight}>
+  return <svg className="contours" aria-hidden="true" data-view={view} data-compact={compact}>
     <defs>
       <mask id="contour-clearance" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
         <rect width="100%" height="100%" fill="white" />
@@ -77,16 +142,34 @@ export function Contours({ path }: { path: string }) {
       </mask>
     </defs>
     <g mask="url(#contour-clearance)">
-      <Trace route={left} project={project} />
-      <g transform={`translate(${width} 0) scale(-1 1)`}>
-        <Trace route={right} project={project} />
+      <g data-section="top">
+        {left && <Trace route={left} project={project} />}
+        <g transform={`translate(${width} 0) scale(-1 1)`}>
+          <Trace route={right} project={project} />
+        </g>
+        {[upper, lower].map((point, index) => {
+          if (!point) return null
+          const [x, y] = project(point)
+          const direction = index === 0 ? -1 : 1
+          const start = index === 0 ? width - x : x
+          return <g className="corner" key={index}>
+            <path d={`M ${start} ${y - direction * depth} v ${direction * depth} h ${direction * span}`} />
+            <path d={`M ${start} ${y + direction * spacing} h ${direction * 2 * spacing}`} />
+          </g>
+        })}
       </g>
-      <g className="corner">
-        <path d={`M ${width - upperX - span} ${upperY} h ${span} v ${depth}`} />
-        <path d={`M ${width - upperX - 2 * spacing} ${upperY - spacing} h ${2 * spacing}`} />
-        <path d={`M ${lowerX} ${lowerY - depth} v ${depth} h ${span}`} />
-        <path d={`M ${lowerX} ${lowerY + spacing} h ${2 * spacing}`} />
-      </g>
+      {sections.map(({ kind, traces, corner }, index) => {
+        const [x, y] = corner ? project(corner) : [0, 0]
+        return <g key={kind === 'bottom' ? kind : index} data-section={kind} data-exiting={frame.exiting ? true : undefined}>
+          {traces.map(line => <g key={String(line.right)} transform={line.right ? `translate(${width} 0) scale(-1 1)` : undefined}>
+            <g className="tile-entry"><Trace route={line.route} motif={line.motif} project={project} /></g>
+          </g>)}
+          {corner && <g className="corner tile-corner">
+            <path d={`M ${width - x - 2 * spacing} ${y} h ${2 * spacing} v ${2 * spacing}`} />
+            <path d={`M ${width - x - 2 * spacing} ${y - spacing} h ${2 * spacing}`} />
+          </g>}
+        </g>
+      })}
     </g>
   </svg>
 }
