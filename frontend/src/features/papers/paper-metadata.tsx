@@ -27,9 +27,9 @@ export function PublicationInfo({ date, type, venue, arxiv, categories }: Pick<P
   return <>
     {year && <span className="meta-chip meta-year" title={date}>{year}</span>}
     {type && <TypeBadge type={type} />}
+    <CategoryChip code={primary} />
     {venue === 'arXiv'
       ? <span className="meta-chip meta-arxiv" title={arxiv ? `arXiv:${arxiv}` : 'arXiv'}>arXiv</span>
       : venue && <span className="meta-venue">{decodeLatex(venue)}</span>}
-    <CategoryChip code={primary} />
   </>
 }
