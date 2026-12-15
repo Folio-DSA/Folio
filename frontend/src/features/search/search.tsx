@@ -1,5 +1,9 @@
 import { PaperText } from '../papers/paper-text'
+import { PaperAuthors } from '../papers/paper-authors'
+import { CategoryChip, PublicationInfo } from '../papers/paper-metadata'
 import { Atom, BookOpen, BrainCircuit, ChevronDown, Network, Orbit } from 'lucide-react'
+import { authorNames, decodeLatex } from '../../lib/latex'
+import { categoryLabel } from '../../lib/arxiv-categories'
 import { Badge, Button, NativeSelect, Textarea } from '../../components/controls'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
@@ -134,6 +138,10 @@ export function Home({ staff, signOut, search }: { staff: boolean; signOut: () =
 
 function filterValue(key: FilterKey, filters: Filters) {
   const value = filters[key]
+  if (key === 'subject') {
+    const code = value?.trim().split(/\s+/).pop() ?? ''
+    return categoryLabel(code) !== code ? categoryLabel(code) : value ?? ''
+  }
   if (key !== 'year') return value
   if (filters.yearMatch === 'before') return 'Through ' + value
   if (filters.yearMatch === 'after') return 'From ' + value
@@ -221,8 +229,8 @@ function MatchDetails({ paper, query, mode }: { paper: Paper; query: string; mod
   }
   const terms = [...new Set(words(query).map(stem))]
   if (!terms.length) return null
-  const title = words(paper.title).map(stem)
-  const abstract = words(paper.abstract || '').map(stem)
+  const title = words(decodeLatex(paper.title)).map(stem)
+  const abstract = words(decodeLatex(paper.abstract || '')).map(stem)
   return <>
     <button type="button" className="result-action match-toggle" aria-expanded={open}
       aria-controls={id} onClick={() => setOpen(!open)}>
@@ -266,7 +274,7 @@ function AbstractPreview({ id, text, query, open }: { id: string; text: string; 
   const terms = new Set(words(query).map(stem))
   if (!terms.size) return <p className="snippet abstract-preview" ref={preview} id={id}><PaperText text={text} /></p>
   const counts = new Map<string, number>()
-  for (const word of words(text)) {
+  for (const word of words(decodeLatex(text))) {
     if (terms.has(stem(word))) counts.set(word, (counts.get(word) ?? 0) + 1)
   }
   return <p className="snippet abstract-preview" ref={preview} id={id}>
@@ -275,13 +283,6 @@ function AbstractPreview({ id, text, query, open }: { id: string; text: string; 
       return count ? <mark key={i} className="query-match" title={count + (count === 1 ? ' occurrence' : ' occurrences') + ' in abstract'}>{word}</mark> : word
     })} />
   </p>
-}
-
-export function PublicationInfo({ date, type, venue }: Pick<Paper, 'date' | 'type' | 'venue'>) {
-  return <>
-    {date && <strong>{date.slice(0, 4)}</strong>}
-    {[type, venue].filter(Boolean).join(' · ')}
-  </>
 }
 
 type PaperResultProps = {
@@ -303,23 +304,24 @@ export function PaperResult({ paper, index, href, query, mode = 'keyword', open,
   const category = paper.categories?.trim().split(/\s+/)[0]
   const abstractId = 'result-abstract-' + paper.id
   const [citing, setCiting] = useState<boolean>()
+  const authorTitle = authorNames(paper.authors).join(', ')
   return <article className="paper-result" style={{ '--result-order': Math.min(index, 5) } as CSSProperties}>
     <div className="result-top">
       <div>
         <div className="metadata">
           {metadata ?? <PublicationInfo {...paper} />}
-          {category && <Badge>{category}</Badge>}
+          {metadata && <CategoryChip code={category} />}
         </div>
         <h2><Link href={href}><PaperText text={paper.title} /></Link>
           <button className="abstract-toggle" disabled={detailsPending} aria-expanded={open} aria-controls={abstractId}
-            aria-label={(open ? 'Collapse' : 'Expand') + ' abstract for ' + paper.title} onClick={toggleAbstract}>
+            aria-label={(open ? 'Collapse' : 'Expand') + ' abstract for ' + decodeLatex(paper.title)} onClick={toggleAbstract}>
             <ChevronDown size={18} aria-hidden="true" />
           </button>
         </h2>
       </div>
     </div>
-    <p className="result-authors" data-loading={detailsPending || undefined} title={paper.authors}>
-      {detailsPending ? 'Loading authors…' : paper.authors}
+    <p className="result-authors" data-loading={detailsPending || undefined} title={authorTitle || undefined}>
+      {detailsPending ? 'Loading authors…' : <PaperAuthors authors={paper.authors} compact />}
     </p>
     {detailsPending ? (
       <p id={abstractId} className="snippet abstract-preview abstract-loading">
@@ -411,10 +413,10 @@ function Results({ options, onChange }: { options: SearchOptions; onChange: (opt
     <section aria-label="Search results" aria-busy={!error && (!data || detailsPending)}>
       <header className="result-summary">
         <div className="result-summary-main">
-          <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? options.mode === 'semantic'
-            ? <><strong>Top {data.total} {data.total === 1 ? 'match' : 'matches'}</strong>
-              {options.query && <span> for “{options.query}”</span>}</>
-            : <><strong>{data.total} {data.total === 1 ? 'result' : 'results'}</strong>
+          <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? options.mode === 'semantic' && options.query
+            ? <><strong>Top {data.total.toLocaleString()} {data.total === 1 ? 'match' : 'matches'}</strong>
+              <span> for “{options.query}”</span></>
+            : <><strong>{data.total.toLocaleString()} {data.total === 1 ? 'result' : 'results'}</strong>
               {options.query && <span> for “{options.query}”</span>}</>
             : error ? 'Search results' : 'Loading…'}</h2>
           {data && <QueryRun query={options.query} mode={options.mode} {...data} />}

@@ -1,8 +1,10 @@
 import { PaperText } from './paper-text'
-import { ArrowUpRight, CalendarDays, Copy, Tag } from 'lucide-react'
+import { PaperAuthors } from './paper-authors'
+import { PublicationInfo } from './paper-metadata'
+import { ArrowUpRight, Copy } from 'lucide-react'
 import { Button } from '../../components/controls'
 import { useEffect, useState } from 'react'
-import { arxivLink, getPaper, subjectName, type Paper } from '../../lib/data'
+import { arxivLink, getPaper, type Paper } from '../../lib/data'
 import { writeApi } from '../../lib/api'
 import { Link } from '../../components/Link'
 import { safeReturn } from '../../lib/navigation'
@@ -13,11 +15,6 @@ import './reader.css'
 function PaperReader({ paper, back }: { paper: Paper; back: string }) {
   const [citing, setCiting] = useState(false)
   const original = arxivLink(paper)
-  const primary = paper.categories?.split(/\s+/)[0]
-  const date = paper.date ? new Date(paper.date) : undefined
-  const dateLabel = date && Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(date)
-    : paper.date
 
   return <>
     <div className="reader-width">
@@ -28,14 +25,15 @@ function PaperReader({ paper, back }: { paper: Paper; back: string }) {
       </header>
       <div className="paper-heading">
         <div className="row metadata">
-          {primary && <span><Tag size={14} />Subject <strong>{subjectName(primary)}</strong> {primary !== subjectName(primary) && <>({primary})</>}</span>}
-          {paper.type && <span><Icon name="file" size={15} />{paper.type}</span>}
-          {paper.date && <span><CalendarDays size={14} />Date <time dateTime={paper.date}>{dateLabel}</time></span>}
+          <PublicationInfo date={paper.date} type={paper.type} venue={paper.venue} arxiv={paper.arxiv} categories={paper.categories} />
         </div>
         <h1><PaperText text={paper.title} /></h1>
-        {paper.authors && <p className="authors">By {paper.authors.split(',').map((name, index, people) =>
-          <span key={index}><strong>{name.trim()}</strong>{index < people.length - 1 ? ', ' : ''}</span>)}</p>}
-        <div className="row metadata">{paper.arxiv && <span>arXiv {paper.arxiv}</span>}{paper.doi && <span>DOI {paper.doi}</span>}{paper.license && <span>License {paper.license}</span>}</div>
+        {paper.authors && <p className="authors"><span className="authors-label">By</span><PaperAuthors authors={paper.authors} /></p>}
+        <div className="row metadata reader-identifiers">
+          {paper.arxiv && <span>arXiv {paper.arxiv}</span>}
+          {paper.doi && <span>DOI {paper.doi}</span>}
+          {paper.license && <span>License {paper.license}</span>}
+        </div>
       </div>
     </div>
     <article className="reader-body reader-width"><section>

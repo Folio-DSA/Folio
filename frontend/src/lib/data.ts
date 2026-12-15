@@ -1,4 +1,6 @@
 import { getApi } from './api'
+import { categoryLabel, categoryMatches } from './arxiv-categories'
+import { decodeLatex } from './latex'
 export { getApi } from './api'
 
 export type Mode = 'keyword' | 'semantic'
@@ -14,7 +16,7 @@ export const subjects = [
   ['Quantum Physics', 'quant-ph'], ['Astrophysics', 'astro-ph'],
 ] as const
 export const examples = ['Graph neural networks', 'Quantum error correction', 'Dark matter']
-export function subjectName(code: string) { return subjects.find(subject => subject[1] === code)?.[0] ?? code }
+export function subjectName(code: string) { return categoryLabel(code) }
 export const pageSize = 10
 
 export type SemanticMatchTerm = {
@@ -126,7 +128,7 @@ export function matchingPapers(options: SearchOptions, papers: Paper[]) {
     const related = terms.some(term => meaning[term]?.some(word => tokens.includes(stem(word))))
     if (terms.length && (mode === 'keyword' ? exact.length !== terms.length : !exact.length && !related)) return []
     if (filters.subject && !paper.categories?.split(/\s+/).some(code =>
-      code.toLowerCase().startsWith(filters.subject!.toLowerCase()))) return []
+      categoryMatches(code, filters.subject!))) return []
     if (filters.author && !paper.authors?.toLowerCase().includes(filters.author.toLowerCase())) return []
     if (filters.venue && !paper.venue?.toLowerCase().includes(filters.venue.toLowerCase())) return []
     if (filters.type && paper.type !== filters.type || filters.access && paper.access !== filters.access) return []
@@ -207,5 +209,10 @@ export function arxivLink(paper: Paper) {
 }
 
 export function citation(paper: Paper) {
-  return [paper.authors, paper.date && '(' + paper.date.slice(0, 4) + ').', paper.title + '.', arxivLink(paper)].filter(Boolean).join(' ')
+  return [
+    paper.authors && decodeLatex(paper.authors),
+    paper.date && '(' + paper.date.slice(0, 4) + ').',
+    decodeLatex(paper.title) + '.',
+    arxivLink(paper),
+  ].filter(Boolean).join(' ')
 }

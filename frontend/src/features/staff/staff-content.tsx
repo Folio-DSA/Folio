@@ -10,7 +10,8 @@ import { PageEditor } from './page-editor'
 import { ImportPages } from './page-import'
 import { SearchBar } from '../search/search-bar'
 import { pageSize, runSearch, searchOptions, type Mode, type Paper, type ResultSet } from '../../lib/data'
-import { PaperResult, PublicationInfo, QueryRun } from '../search/search'
+import { PaperResult, QueryRun } from '../search/search'
+import { PublicationInfo } from '../papers/paper-metadata'
 import './staff.css'
 
 const sections = [
@@ -46,7 +47,8 @@ function StaffPublication({ item, edited }: { item: Page; edited: boolean }) {
 
   return <>
     <span ref={anchor} className="staff-publication">
-      <PublicationInfo date={item.date} type={info?.type} venue={info?.venue || (item.arxiv ? 'arXiv' : '')} />
+      <PublicationInfo date={item.date} type={info?.type} venue={info?.venue || (item.arxiv ? 'arXiv' : '')}
+        categories={item.categories} />
     </span>
     {edited && item.updatedAt && <span>Edited {item.updatedAt.slice(0, 10)}</span>}
   </>

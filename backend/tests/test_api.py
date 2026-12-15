@@ -6,6 +6,7 @@ from engine.tests.test_ranking import build
 from engine.tests.test_semantic import make_semantic_files
 
 from apps.search import views as app_main
+from apps.search.categories import subject_matches
 from engine.indexing.barrels import build_barrels
 from engine.semantic.glove import GloveVectors
 from engine.retrieval.search import SearchEngine
@@ -95,6 +96,19 @@ def test_suggest_does_not_wait_for_search_lock(c):
         app_main._lock = original
 
 
+def test_subjects_and_human_readable_filter(c):
+    rows = c.get("/subjects").json()
+    by_code = {row["code"]: row["label"] for row in rows}
+    assert by_code["cs.AI"] == "Artificial Intelligence"
+    assert by_code["cs.LG"] == "Machine Learning"
+    assert subject_matches("cs.LG", "Machine Learning")
+    assert subject_matches("cs.LG", "machine")
+    assert subject_matches("math.DG", "differential geometry")
+    assert not subject_matches("cs.AI", "Machine Learning")
+    assert c.get("/search", data={"q": "graph", "subject": "Machine Learning"}).status_code == 200
+    assert c.get("/search", data={"q": "graph", "subject": "machine"}).status_code == 200
+
+
 def test_paper(c):
     p = c.get("/paper/1").json()
     assert p["id"] == 1 and p["title"] == "Graph theory"
@@ -150,6 +164,10 @@ def test_add_paper_is_searchable_everywhere(c):
     # keyword search (a brand-new word) + ranking puts it first
     s = c.get("/search", data={"q": "xylophotonics"}).json()
     assert s["total"] == 1 and s["results"][0]["id"] == new_id
+    filtered = c.get(
+        "/search", data={"q": "xylophotonics", "subject": "Artificial Intelligence"}
+    ).json()
+    assert filtered["total"] == 1 and filtered["results"][0]["id"] == new_id
     # old data still works, new paper joins common words
     assert c.get("/search", data={"q": "lorem"}).json()["total"] == n_before
     assert c.get("/search", data={"q": "kiwi"}).json()["total"] == 3

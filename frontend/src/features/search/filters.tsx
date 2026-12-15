@@ -66,7 +66,12 @@ function FilterEditor({ options, apply }: { options: SearchOptions; apply: (filt
             onChange={event => update('subject', event.target.value)} />
         </label>
         <datalist id={id + '-subjects'}>
-          {categories.map(({label: name, code}) => <option key={code} value={code}>{name}</option>)}
+          {categories.flatMap(({label: name, code}) => [
+            <option key={code + '-label'} value={name}>{code}</option>,
+            ...(name.toLowerCase() === code.toLowerCase()
+              ? []
+              : [<option key={code + '-code'} value={code}>{name}</option>]),
+          ])}
         </datalist>
         <label>
           <span><UserRound />Author</span>
