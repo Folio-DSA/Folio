@@ -69,8 +69,9 @@ function Routes({ path, location, params }: { path: string; location: string; pa
   if (editor || ['/staff', '/staff/sign-in', '/staff/import'].includes(path)) {
     return signedIn ? <Content key={location} id={editor?.[1]} importing={path === '/staff/import'} signOut={signOut} /> : <SignIn onSignIn={signIn} />
   }
-  if (path === '/') return <Home staff={!!signedIn} signOut={signOut} />
-  if (path === '/search') return <Home key={location} initialSearch={location} staff={!!signedIn} signOut={signOut} />
+  if (path === '/' || path === '/search') {
+    return <Home search={path === '/search' ? location : undefined} staff={!!signedIn} signOut={signOut} />
+  }
   const paper = path.match(/^\/paper\/([\w.-]+)$/)
   if (paper) return <Reader id={paper[1]} key={paper[1]} params={params} />
   return <main className="empty"><h1>Page not found</h1><Button asChild variant="outline"><Link href="/">Back to search</Link></Button></main>

@@ -5,11 +5,11 @@ import { Link } from '../../components/Link'
 import { getApi, writeApi } from '../../lib/api'
 import { type Page, type Library } from './pages'
 import { Modal, Notice } from '../../components/ui'
-import { useLocation } from '../../lib/navigation'
+import { navigate, restoreListScroll, useLocation } from '../../lib/navigation'
 import { PageEditor } from './page-editor'
 import { ImportPages } from './page-import'
 import { SearchBar } from '../search/search-bar'
-import { pageSize, runSearch, type Mode, type Paper, type ResultSet } from '../../lib/data'
+import { pageSize, runSearch, searchOptions, type Mode, type Paper, type ResultSet } from '../../lib/data'
 import { PaperResult, PublicationInfo, QueryRun } from '../search/search'
 import './staff.css'
 
@@ -97,16 +97,23 @@ function Editor({id}: {id: string}) {
   return error ? <Notice error>{error}</Notice> : page ? <PageEditor page={page} /> : <p role="status">Loading metadata…</p>
 }
 
+function listLink(view: string, page: number, query: string, mode: Mode, path = '/staff') {
+  const params = new URLSearchParams({ view })
+  if (query) params.set('q', query)
+  if (mode === 'semantic') params.set('mode', mode)
+  if (page > 1) params.set('page', String(page))
+  return path + '?' + params
+}
+
 export function Content({ signOut, id, importing }: { signOut: () => void; id?: string; importing: boolean }) {
   const location = useLocation()
   const params = new URL(location, window.location.origin).searchParams
   const [view, heading, , empty] = sections.find(([key]) => key === params.get('view')) ?? sections[0]
-  const [value, setValue] = useState('')
-  const [mode, setMode] = useState<Mode>('keyword')
-  const [filter, setFilter] = useState('')
+  const { query: filter, page: number, mode: initialMode } = searchOptions(params)
+  const [value, setValue] = useState(filter)
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [ranked, setRanked] = useState<ResultSet>()
   const [details, setDetails] = useState<Map<string, Page> | undefined>()
-  const [number, setNumber] = useState(1)
   const [library, setLibrary] = useState<Library>()
   const [selected, setSelected] = useState('')
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -124,6 +131,9 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
     if (tab?.parentElement) tab.parentElement.scrollLeft = Math.max(0, tab.offsetLeft - 12)
   }, [view])
   const last = Math.max(1, Math.ceil(total / size))
+  useLayoutEffect(() => {
+    if (!pending && !editing) restoreListScroll()
+  }, [pending, editing])
 
   useEffect(() => {
     if (editing) return
@@ -145,7 +155,8 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
           setLibrary(directory)
           count = directory.total
         }
-        setNumber(Math.min(number, Math.max(1, Math.ceil(count / size))))
+        const pages = Math.max(1, Math.ceil(count / size))
+        if (number > pages) navigate(listLink(view, pages, filter, mode), true)
         setError('')
       } catch (err) {
         if (!signal.aborted) setError((err as Error).message)
@@ -173,12 +184,10 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
     return () => controller.abort()
   }, [ranked])
 
-  function submit(query: string) {
-    setValue(query)
-    setFilter(query)
-    setError('')
-    changePage(1)
-    refresh(n => n + 1)
+  function submit(query: string, searchMode = mode) {
+    const href = listLink(view, 1, query, searchMode)
+    if (href === location) refresh(n => n + 1)
+    else navigate(href)
   }
 
   async function update(action: string, key?: string) {
@@ -199,12 +208,8 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
     finally { setBusy(false) }
   }
 
-  function changePage(n: number) {
-    setSelected('')
-    setRanked(undefined)
-    setPending(true)
-    setNumber(n)
-    if (n !== 1 || number !== 1) window.scrollTo(0, 0)
+  function changePage(page: number) {
+    navigate(listLink(view, page, filter, mode))
   }
 
   return <div className="workspace">
@@ -218,21 +223,21 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
       <Button variant="ghost" onClick={signOut}><LogOut size={16}/>Sign out</Button>
     </header>
     {editing ? <main className="workspace-main">
-      <Link href={'/staff?view=' + view} className="page-back"><ArrowLeft size={16}/>{heading}</Link>
+      <Link back href={listLink(view, number, filter, mode)} className="page-back"><ArrowLeft size={16}/>{heading}</Link>
       {id && id !== 'new' ? <Editor id={id}/> : <ImportPages bulk={importing}/>}
     </main> : <main className="desk">
       <div className="desk-tools">
         <div className="search-field">
           <SearchBar staff value={value} query={filter} mode={mode} onSubmit={submit}
             onValue={text => { if (!text && filter) submit(''); else setValue(text) }}
-            onMode={next => { if (next !== mode) { setMode(next); if (filter) submit(value.trim()) } }} />
+            onMode={next => { if (next !== mode) { setMode(next); if (filter) submit(value.trim(), next) } }} />
         </div>
         <Button asChild variant="outline"><Link href="/staff/import"><Upload size={16}/>Bulk import</Link></Button>
         <Button asChild><Link href="/staff/pages/new"><Plus size={17}/>Add paper</Link></Button>
       </div>
       <nav className="staff-nav" aria-label="Workspace">
         {sections.map(([key, name, Glyph], index) =>
-          <Link key={key} href={'/staff?view=' + key} onClick={() => { if (filter) submit('') }} aria-current={!filter && view === key ? 'page' : undefined}>
+          <Link key={key} href={'/staff?view=' + key} aria-current={!filter && view === key ? 'page' : undefined}>
             <Glyph size={16}/>{name}
             {index === 1 && !!library?.drafts && <small>{library.drafts}</small>}
           </Link>)}
@@ -252,7 +257,7 @@ export function Content({ signOut, id, importing }: { signOut: () => void; id?: 
           const item = filter ? details?.get(key) : library?.results[index]
           const expanded = selected === key
           const starred = library?.pinned.includes(key)
-          const editor = '/staff/pages/' + key + '?view=' + view
+          const editor = listLink(view, number, filter, mode, '/staff/pages/' + key)
           return <PaperResult key={key} paper={paper} index={index} query={filter} href={editor}
             open={expanded} toggleAbstract={() => {
               setSelected(expanded ? '' : key)

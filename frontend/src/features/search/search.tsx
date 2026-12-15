@@ -8,6 +8,7 @@ import {
   type FilterKey, type Filters, type Mode, type Paper, type ResultSet, type SearchOptions, type Sort,
 } from '../../lib/data'
 import { writeApi } from '../../lib/api'
+import { navigate, restoreListScroll } from '../../lib/navigation'
 import { Link } from '../../components/Link'
 import { SearchFilters } from './filters'
 import { Icon, Modal, Notice } from '../../components/ui'
@@ -16,9 +17,10 @@ import './search.css'
 
 const subjectIcons = { 'cs.LG': Network, 'cs.AI': BrainCircuit, 'quant-ph': Atom, 'astro-ph': Orbit }
 
-export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOut: () => void; initialSearch?: string }) {
-  const [options, setOptions] = useState(() => initialSearch
-    ? searchOptions(new URL(initialSearch, window.location.origin).searchParams) : undefined)
+export function Home({ staff, signOut, search }: { staff: boolean; signOut: () => void; search?: string }) {
+  const route = useRef(search)
+  const [options, setOptions] = useState(() => search
+    ? searchOptions(new URL(search, window.location.origin).searchParams) : undefined)
   const [mode, setMode] = useState<Mode>(options?.mode ?? 'keyword')
   const [value, setValue] = useState(options?.query ?? '')
   const [semanticAvailable, setSemanticAvailable] = useState(true)
@@ -34,7 +36,6 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
         setSemanticAvailable(capabilities.semantic)
         if (!capabilities.semantic) {
           setMode(current => current === 'semantic' ? 'keyword' : current)
-          setOptions(current => current?.mode === 'semantic' ? { ...current, mode: 'keyword' } : current)
         }
       })
       .catch(() => { /* Keep the default mode available if the check fails. */ })
@@ -71,21 +72,28 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
     return () => animations.forEach(animation => animation.cancel())
   }, [active])
 
-  function start(next: Partial<SearchOptions>) {
-    if (!active) {
+  // Keep one live header across history entries so Back and Forward can
+  // capture its old geometry before switching between home and results.
+  useLayoutEffect(() => {
+    const next = search ? searchOptions(new URL(search, window.location.origin).searchParams) : undefined
+    if (next?.mode === 'semantic' && !semanticAvailable) {
+      navigate(searchLink({ ...next, mode: 'keyword' }), true)
+      return
+    }
+    if (route.current === search) return
+    route.current = search
+    if (active !== Boolean(next)) {
       capture()
       const discovery = shortcuts.current!
       discovery.style.setProperty('--exit-top', discovery.getBoundingClientRect().top + window.scrollY + 'px')
     }
-    setOptions({ query: '', mode, sort: 'relevance', page: 1, filters: {}, demo: false, ...next })
-  }
+    setOptions(next)
+    setValue(next?.query ?? '')
+    setMode(next?.mode ?? 'keyword')
+  }, [search, semanticAvailable, active])
 
-  function reset() {
-    if (!active) return
-    window.scrollTo({ top: 0, behavior: 'instant' })
-    capture()
-    setOptions(undefined)
-    setValue('')
+  function start(next: Partial<SearchOptions>) {
+    navigate(searchLink({ mode, ...next }))
   }
 
   function submit(query: string) {
@@ -97,7 +105,7 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
   return <main className={active ? 'search-screen showing-results' : 'search-screen home'}>
     <div className="home-search">
       <header className="search-header" ref={header}>
-        <h1 ref={title} className="home-heading"><button type="button" onClick={reset}>Folio</button></h1>
+        <h1 ref={title} className="home-heading"><button type="button" onClick={() => navigate('/')}>Folio</button></h1>
         <div className="search-field">
           <SearchBar query={options?.query} value={value} onValue={setValue} mode={mode}
             semanticAvailable={semanticAvailable}
@@ -118,7 +126,7 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
         </div></section>
       </div>
     </div>
-    {options && <Results options={options} onChange={setOptions} />}
+    {options && <Results options={options} onChange={start} />}
     <footer className="search-screen-footer">{staff ? <><Link href="/staff">Staff workspace</Link><Button variant="ghost" onClick={signOut}>Sign out</Button></> :
       <Link href="/staff">Staff sign in</Link>}</footer>
   </main>
@@ -302,7 +310,7 @@ export function PaperResult({ paper, index, href, query, mode = 'keyword', open,
           {metadata ?? <PublicationInfo {...paper} />}
           {category && <Badge>{category}</Badge>}
         </div>
-        <h2><Link href={source || href}><PaperText text={paper.title} /></Link>
+        <h2><Link href={href}><PaperText text={paper.title} /></Link>
           <button className="abstract-toggle" disabled={detailsPending} aria-expanded={open} aria-controls={abstractId}
             aria-label={(open ? 'Collapse' : 'Expand') + ' abstract for ' + paper.title} onClick={toggleAbstract}>
             <ChevronDown size={18} aria-hidden="true" />
@@ -359,6 +367,9 @@ function Results({ options, onChange }: { options: SearchOptions; onChange: (opt
   const stateKey = location + ':' + retry
   const data = loaded?.key === stateKey ? loaded.data : undefined
   const detailsPending = Boolean(data && loaded?.pending)
+  useLayoutEffect(() => {
+    if (data && !detailsPending) restoreListScroll()
+  }, [data, detailsPending])
   const error = failure?.key === stateKey ? failure.message : ''
   useEffect(() => {
     const controller = new AbortController()
@@ -392,7 +403,6 @@ function Results({ options, onChange }: { options: SearchOptions; onChange: (opt
 
   const update = (next: Partial<SearchOptions>) => {
     onChange({ ...options, page: 1, ...next })
-    window.scrollTo(0, 0)
   }
   const clear = (focusHeading = false) => { restoreHeading.current = focusHeading; update({ filters: {} }) }
   const pageCount = Math.ceil((data?.total ?? 0) / pageSize)

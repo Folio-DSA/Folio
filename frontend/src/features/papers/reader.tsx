@@ -22,7 +22,7 @@ function PaperReader({ paper, back }: { paper: Paper; back: string }) {
   return <>
     <div className="reader-width">
       <header className="reader-controls">
-        <Button asChild variant="ghost"><Link href={back} aria-label="Back to results" title="Back to results"><Icon name="back" /><span>Back to results</span></Link></Button>
+        <Button asChild variant="ghost"><Link back href={back} aria-label="Back to results" title="Back to results"><Icon name="back" /><span>Back to results</span></Link></Button>
         {original && <Button asChild variant="ghost"><a href={original} target="_blank" rel="noreferrer" aria-label="View on arXiv" title="View on arXiv"><ArrowUpRight size={16} /><span>View on arXiv</span></a></Button>}
         <Button variant="ghost" onClick={() => setCiting(true)} aria-label="Copy citation" title="Copy citation"><Copy size={15} /><span>Copy citation</span></Button>
       </header>
@@ -63,7 +63,7 @@ export function Reader({ id, params }: { id: string; params: URLSearchParams }) 
   }, [id, retry])
   return <main className="reader">
     {paper ? <PaperReader paper={paper} back={back} /> : <div className="reader-width">
-      <header className="reader-controls"><Link href={back}><Icon name="back" />Back to results</Link></header>
+      <header className="reader-controls"><Link back href={back}><Icon name="back" />Back to results</Link></header>
       {error ? <Notice error>{error} <Button type="button" onClick={() => { setError(''); setRetry(retry + 1) }}>Try again</Button></Notice> : <p className="hint" role="status">Loading paper…</p>}
     </div>}
   </main>
