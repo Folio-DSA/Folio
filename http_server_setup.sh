@@ -60,7 +60,7 @@ run python3 -m venv env
 install_dependencies
 run sudo bash deploy/init-env.sh
 
-step "Build and verify the paper index"
+step "Build and verify the paper and semantic index"
 run mkdir -p data/runtime
 run make index verify VENV=env
 

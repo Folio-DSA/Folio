@@ -86,7 +86,7 @@ The project name determines the directory under `~/projects/`, the service name 
 
 ## 5. Check Django and Gunicorn
 
-Setup creates `~/projects/Search_Engine/env/`, installs dependencies, builds and verifies the full index, applies committed migrations and collects admin assets. Accept the superuser prompt for the first administrator. Setup generates the secret and absolute data paths in `/etc/folio/.env.production` once. Keep that file private.
+Setup creates `~/projects/Search_Engine/env/`, installs dependencies, builds and verifies the full keyword and semantic index, applies committed migrations and collects admin assets. The semantic build downloads the official GloVe archive (about 800 MB, removed after extracting `glove.6B.100d.txt`) once into `data/datasets/raw/`. Accept the superuser prompt for the first administrator. Setup generates the secret and absolute data paths in `/etc/folio/.env.production` once. Keep that file private.
 
 Gunicorn runs as `ubuntu:www-data` with one worker and one thread because the engine caches writable state. This shares the SSH user's identity. The service restricts writes to project data and masks the usual SSH and AWS credential directories. Nginx connects through a systemd socket and serves admin assets from `/var/www/folio-admin/`.
 
@@ -195,7 +195,7 @@ du -sh data/runtime data/indexes/full
 ./update_me.sh
 ```
 
-The dry run checks script syntax only. The update pulls the checked-out branch with fast-forward only. It stops the socket and service, copies the runtime directory, full index and settings to a private timestamped directory under `/var/backups/folio/`, updates the existing environment, migrates, publishes static assets, starts Gunicorn and tests search. Allow downtime and enough disk space for each backup. Apply changes to infrastructure templates and index formats separately.
+The dry run checks script syntax only. The update pulls the checked-out branch with fast-forward only. It stops the socket and service, copies the runtime directory, full index and settings to a private timestamped directory under `/var/backups/folio/`, updates the existing environment, migrates, publishes static assets, builds any missing semantic vectors, starts Gunicorn and tests search. Allow downtime and enough disk space for each backup. Apply changes to infrastructure templates and index formats separately.
 
 ### Recovery
 

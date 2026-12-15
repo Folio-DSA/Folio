@@ -13,7 +13,7 @@ make migrate
 make dev
 ```
 
-Open [Folio](http://localhost:5173). Vite proxies `/api` to Django on port 8000. The index build uses the committed 60,000-paper dataset. For a quick preview, skip `make index` to use the bundled 100-paper mini index. Staff data is separate for each index.
+Open [Folio](http://localhost:5173). Vite proxies `/api` to Django on port 8000. The index build uses the committed 60,000-paper dataset and downloads GloVe once to build meaning-search vectors. For a quick preview, skip `make index` to use the bundled 100-paper mini index. Staff data is separate for each index.
 
 To administer staff, run `.venv/bin/python backend/manage.py createsuperuser` and open [Django admin](http://127.0.0.1:8000/admin/). Create users, assign the **Staff** group and hand out credentials directly. Ordinary editors can use [the workspace](http://localhost:5173/staff) without Django admin access.
 
@@ -35,7 +35,7 @@ To administer staff, run `.venv/bin/python backend/manage.py createsuperuser` an
 | `make dev` | Run both servers until interrupted |
 | `make backend`, `make frontend` | Run either server independently |
 | `make migrate` | Apply Django migrations |
-| `make index` | Build the full index and barrels if missing |
+| `make index` | Build the full index, barrels and meaning-search vectors if missing |
 | `make verify` | Check the forward index, inverted index and barrels |
 | `make test` | Run the engine and Django test suites |
 | `make lint`, `make build` | Lint or build the frontend |

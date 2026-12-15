@@ -5,6 +5,7 @@ MANAGE = $(PY) backend/manage.py
 INDEX_DIR ?= data/indexes/full
 DATASET ?= data/datasets/subset/arxiv_60k.jsonl
 GLOVE ?= data/datasets/raw/glove.6B.100d.txt
+GLOVE_URL ?= https://downloads.cs.stanford.edu/nlp/data/glove.6B.zip
 BACKEND_PORT ?= 8000
 FRONTEND_PORT ?= 5173
 
@@ -32,7 +33,7 @@ migrate:
 	$(MANAGE) migrate
 
 # Never rebuild a populated index on startup. It can contain staff additions.
-index: $(INDEX_DIR)/barrels/barrels_meta.json
+index: $(INDEX_DIR)/barrels/barrels_meta.json semantic
 
 $(INDEX_DIR)/inverted.bin:
 	$(PY) -m engine.scripts.build.build_all --input $(DATASET) --out $(INDEX_DIR)
@@ -40,11 +41,9 @@ $(INDEX_DIR)/inverted.bin:
 $(INDEX_DIR)/barrels/barrels_meta.json: $(INDEX_DIR)/inverted.bin
 	$(PY) -m engine.scripts.build.build_barrels --index-dir $(INDEX_DIR)
 
-# Optional meaning search. Restart Django after building or replacing vectors.
+# Meaning search vectors. Downloads GloVe on first use and skips current files.
 semantic: $(INDEX_DIR)/inverted.bin
-	@test -f "$(GLOVE)" || { echo "Missing $(GLOVE). Download glove.6B.100d.txt into data/datasets/raw/ or pass GLOVE=/path/to/glove.6B.100d.txt."; exit 1; }
-	$(PY) -m engine.scripts.build.build_glove_subset --glove "$(GLOVE)" --index-dir "$(INDEX_DIR)"
-	$(PY) -m engine.scripts.build.build_docvecs --index-dir "$(INDEX_DIR)"
+	$(PY) -m engine.scripts.build.build_semantic --index-dir "$(INDEX_DIR)" --glove "$(GLOVE)" --url "$(GLOVE_URL)"
 
 verify:
 	$(PY) -m engine.scripts.verify.check_index --index-dir $(INDEX_DIR)

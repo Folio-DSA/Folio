@@ -21,6 +21,9 @@ run manage check
 run manage migrate --noinput
 publish_static
 
+step "Build semantic search vectors if needed"
+run make semantic VENV=env
+
 step "Restart Gunicorn and test search"
 run sudo systemctl daemon-reload
 run sudo systemctl start "$unit.socket" "$unit.service"

@@ -41,23 +41,25 @@ python -m engine.scripts.build.build_barrels --index-dir "$out"
 make verify INDEX_DIR="$out"
 ```
 
-## Optional semantic search
+## Semantic search
 
-Meaning search uses the optional `docvecs.f32` and `glove.vec` files in the active index. Place the GloVe text file in `data/datasets/raw/` and build the vectors after building the index. Restart Django to load them.
+Meaning search uses `docvecs.f32`, `docvecs.json`, `glove.vec` and `glove.json` in the active index. `make index` builds them automatically after the keyword index. If `data/datasets/raw/glove.6B.100d.txt` is missing, the build downloads the official GloVe archive once, extracts the 100-dimensional file and removes the archive. Restart Django to load new vectors.
 
 ```sh
 make semantic
 ```
 
-To use another index or GloVe path, override the variables:
+The target refreshes missing or stale vectors and skips files that are already current. To use another index, GloVe path or mirror, override the variables:
 
 ```sh
 make semantic INDEX_DIR=data/indexes/mini GLOVE=path/to/glove.6B.100d.txt
+make semantic GLOVE_URL=https://example.com/glove.6B.zip
 ```
 
 Individual steps are available when needed:
 
 ```sh
+python -m engine.scripts.build.fetch_glove --output data/datasets/raw/glove.6B.100d.txt
 python -m engine.scripts.build.build_glove_subset --glove data/datasets/raw/glove.6B.100d.txt --index-dir data/indexes/full
 python -m engine.scripts.build.build_docvecs --index-dir data/indexes/full
 ```
