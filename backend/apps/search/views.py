@@ -3,6 +3,7 @@ import os
 import threading
 import time
 from functools import wraps
+from uuid import UUID
 
 from django.conf import settings
 from rest_framework import serializers
@@ -164,7 +165,7 @@ def accepts(doc, f):
 
 @api_view(["GET"])
 @indexed
-def search(request, ranker, count=False):
+def search(request, ranker, count=False, titles=False):
     started = time.perf_counter()
     params = Query(data=request.GET)
     params.is_valid(raise_exception=True)
@@ -215,6 +216,14 @@ def search(request, ranker, count=False):
     start = (page - 1) * PAGE_SIZE
     output = []
     for doc, score in results[start : start + PAGE_SIZE]:
+        if titles:
+            record = {
+                key: value
+                for key, value in doc.items()
+                if key not in {"abstract", "authors", "snippet", "text"}
+            }
+            output.append(dict(record, score=round(score, 4)))
+            continue
         record = doc.copy()
         text = (
             record.pop("text")
@@ -265,29 +274,62 @@ def suggest(request, ranker):
     )
 
 
+def paper_raw(ranker, paper_id, records):
+    key = str(paper_id)
+    if key in records:
+        row = records[key]
+        if (
+            not row
+            or row["status"] != "Published"
+            or (not key.isdigit() and not row.get("arxiv"))
+        ):
+            raise KeyError
+        raw = ranker.papers.raw(paper_id) if key.isdigit() else row
+        return dict(raw, title=row["title"], abstract=row["text"])
+    if key.isdigit():
+        return ranker.papers.raw(paper_id)
+    raise KeyError
+
+
 @api_view(["GET"])
 @indexed
 def paper(request, ranker, paper_id):
-    key = str(paper_id)
-    records = load()["records"]
     try:
-        if key in records:
-            row = records[key]
-            if (
-                not row
-                or row["status"] != "Published"
-                or (not key.isdigit() and not row.get("arxiv"))
-            ):
-                raise KeyError
-            raw = ranker.papers.raw(paper_id) if key.isdigit() else row
-            raw = dict(raw, title=row["title"], abstract=row["text"])
-        elif key.isdigit():
-            raw = ranker.papers.raw(paper_id)
-        else:
-            raise KeyError
+        raw = paper_raw(ranker, paper_id, load()["records"])
     except KeyError:
         return Response({"detail": "Paper not found."}, status=404)
     return Response(dict(metadata(paper_id, raw), abstract=raw.get("abstract", "")))
+
+
+@api_view(["GET"])
+@indexed
+def papers(request, ranker):
+    raw_ids = [part.strip() for part in request.GET.get("ids", "").split(",") if part.strip()]
+    if not raw_ids or len(raw_ids) > 50:
+        return Response({"detail": "Provide up to 50 paper IDs."}, status=400)
+    records = load()["records"]
+    output = []
+    for part in raw_ids:
+        if part.isdigit():
+            paper_id = int(part)
+        else:
+            try:
+                paper_id = str(UUID(part))
+            except ValueError:
+                continue
+        try:
+            raw = paper_raw(ranker, paper_id, records)
+        except (KeyError, IndexError):
+            continue
+        doc = metadata(paper_id, raw)
+        output.append(
+            {
+                "id": doc["id"],
+                "authors": doc.get("authors", ""),
+                "abstract": raw.get("abstract", ""),
+            }
+        )
+    return Response({"results": output})
 
 
 @api_view(["POST"])

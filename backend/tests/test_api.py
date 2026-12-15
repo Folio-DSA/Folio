@@ -48,7 +48,7 @@ def c(settings, tmp_path, monkeypatch, admin_user):
 
 def test_search_shape_and_ranking(c):
     r = c.get("/search", data={"q": "graph"}).json()
-    assert set(r) == {"total", "page", "results"}
+    assert set(r) == {"total", "page", "results", "elapsed"}
     assert r["total"] == 3
     assert set(r["results"][0]) >= {"id", "title", "abstract", "snippet", "score"}
     first = r["results"][0]
@@ -86,7 +86,7 @@ def test_paper(c):
 
 def test_semantic_mode(c):
     r = c.get("/search", data={"q": "fruit", "mode": "semantic"}).json()
-    assert set(r) == {"total", "page", "results"}
+    assert set(r) == {"total", "page", "results", "elapsed"}
     assert {x["id"] for x in r["results"][:2]} == {8, 9}
 
 
@@ -151,3 +151,17 @@ def test_added_papers_survive_a_restart(c):
         ]
     ]
     assert s["results"][0]["id"] in ids
+
+
+def test_titles_then_paper_details(c):
+    r = c.get("/search/titles", data={"q": "graph"}).json()
+    assert set(r) == {"total", "page", "results", "elapsed"}
+    first = r["results"][0]
+    assert {"id", "title", "score"} <= set(first)
+    assert not {"abstract", "authors", "snippet"} & set(first)
+    ids = ",".join(str(row["id"]) for row in r["results"])
+    details = c.get("/papers", data={"ids": ids}).json()["results"]
+    by_id = {str(row["id"]): row for row in details}
+    assert set(by_id) == {str(row["id"]) for row in r["results"]}
+    assert by_id[str(first["id"])]["abstract"] == c.get(f"/paper/{first['id']}").json()["abstract"]
+    assert c.get("/papers").status_code == 400
