@@ -1,13 +1,34 @@
 import katex from 'katex'
 
-export default function Formula({ tex, source }: { tex: string; source: string }) {
+function fallbackText(source: string) {
+  return source
+    .replace(/^\$\$?/, '')
+    .replace(/\$\$?$/, '')
+    .replace(/^\\\(/, '')
+    .replace(/\\\)$/, '')
+    .replace(/^\\\[/, '')
+    .replace(/\\\]$/, '')
+    .replace(/\\/g, '')
+}
+
+export default function Formula({ tex, displayMode = false, source }: {
+  tex: string
+  displayMode?: boolean
+  source: string
+}) {
   let html
   try {
     html = katex.renderToString(tex, {
-      output: 'mathml', trust: false, maxSize: 12, maxExpand: 500, strict: 'ignore',
+      output: 'htmlAndMathml',
+      displayMode,
+      trust: false,
+      maxSize: 12,
+      maxExpand: 500,
+      strict: 'ignore',
     })
   } catch {
-    return source
+    return <span className="paper-math paper-math-fallback">{fallbackText(source)}</span>
   }
-  return <span className="paper-math" dangerouslySetInnerHTML={{ __html: html }} />
+  return <span className="paper-math" data-display={displayMode || undefined}
+    dangerouslySetInnerHTML={{ __html: html }} />
 }

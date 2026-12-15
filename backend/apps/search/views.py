@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from apps.accounts.auth import Staff
 from apps.pages import arxiv
 from apps.pages.index import load, locked, matches
+from apps.search.categories import category_label, subject_matches
 from engine.semantic.glove import GloveVectors
 from engine.retrieval.ranking import Ranker, make_snippet
 from engine.retrieval.search import SearchEngine
@@ -154,8 +155,8 @@ def accepts(doc, f):
         if field in f and f[field].casefold() not in doc.get(key, "").casefold():
             return False
     if "subject" in f and not any(
-        code.startswith(f["subject"].lower())
-        for code in doc.get("categories", "").lower().split()
+        subject_matches(code, f["subject"])
+        for code in doc.get("categories", "").split()
     ):
         return False
     if "year" in f:
@@ -258,19 +259,11 @@ def capabilities(request, ranker):
 @api_view(["GET"])
 @indexed
 def subjects(request, ranker):
-    labels = {
-        "cs.LG": "Machine Learning",
-        "cs.AI": "Artificial Intelligence",
-        "quant-ph": "Quantum Physics",
-        "astro-ph": "Astrophysics",
-    }
     codes = {code for doc in catalog(ranker) for code in doc["categories"].split()}
-    return Response(
-        [
-            {"code": code, "label": labels.get(code, code)}
-            for code in sorted(codes | labels.keys())
-        ]
-    )
+    codes.update({"cs.LG", "cs.AI", "quant-ph", "astro-ph"})
+    rows = [{"code": code, "label": category_label(code)} for code in codes]
+    rows.sort(key=lambda row: (row["label"].casefold(), row["code"]))
+    return Response(rows)
 
 
 @api_view(["GET"])

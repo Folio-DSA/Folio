@@ -161,6 +161,7 @@
 .result-top h2 { --toggle-size: 32px; font-size: clamp(19px, 2vw, 22px); line-height: 1.35; margin-top: var(--spacing-1); max-width: 100%; }
 .result-top strong { margin-right: var(--spacing-2); }
 .result-authors { width: 100%; min-width: 0; min-height: 1lh; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted-foreground); font-size: var(--text-meta); line-height: var(--leading-meta); font-weight: 500; }
+.result-authors .paper-author { vertical-align: middle; }
 .snippet { color: var(--foreground); font-size: 15px; line-height: 1.65; min-width: 0; width: 100%; }
 .paper-result .abstract-loading:not([data-expanded]) {
   display: flex;
@@ -222,6 +223,7 @@ a.result-action { width: 66px; }
 }
 .result-top .metadata { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .result-top .metadata strong { margin-right: 0; }
+.result-top .metadata .meta-chip { max-width: 100%; }
 /* Reserve the toggle on the final line, even when the title wraps. */
 .result-top h2 a { padding-inline-end: calc(var(--toggle-size) + 8px); }
 .result-top h2 a:hover { text-decoration: underline; text-underline-offset: 4px; }

@@ -72,6 +72,39 @@ label { display: grid; min-width: 0; gap: var(--spacing-1); color: var(--foregro
 .between { justify-content: space-between; }
 .hint, .metadata, .source-note { color: var(--muted-foreground); font-size: var(--text-meta); line-height: var(--leading-meta); }
 .metadata strong { color: var(--foreground); }
+.meta-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 23px;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--secondary);
+  color: var(--foreground);
+  font-size: var(--text-meta);
+  line-height: 1.5;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.meta-type {
+  width: 27px;
+  padding: 0;
+  background: var(--card);
+  border-color: var(--canvas-line);
+  color: var(--muted-foreground);
+  cursor: default;
+}
+.meta-type:hover, .meta-type:focus-visible { color: var(--foreground); border-color: var(--input); }
+.meta-arxiv { background: var(--card); border-color: var(--canvas-line); color: var(--muted-foreground); font-weight: 500; }
+.meta-subject { font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
+.meta-venue { color: var(--muted-foreground); font-size: var(--text-meta); line-height: var(--leading-meta); }
+.paper-authors { display: inline; }
+.paper-author { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.paper-author svg { color: var(--muted-foreground); }
+.paper-author-separator { white-space: pre; }
 .notice { border: 1px solid var(--border); background: var(--background); border-radius: var(--radius); padding: var(--spacing-3); font-size: var(--text-label); line-height: 1.5; }
 .notice.error { display: flex; gap: 10px; align-items: center; border-color: var(--destructive-edge); color: var(--foreground); }
 .notice button { margin-left: var(--spacing-2); }
@@ -205,3 +238,6 @@ textarea { line-height: 1.55; }
 }
 
 .paper-math { font-size: 1.15em; line-height: 1.2; display: inline-flex; align-items: baseline; max-width: 100%; overflow-x: auto; vertical-align: baseline; letter-spacing: normal; }
+.paper-math[data-display] { display: block; margin: .45em 0; overflow-x: auto; overflow-y: hidden; }
+.paper-math .katex-display { margin: .35em 0; }
+.paper-math-fallback { font-style: italic; color: var(--muted-foreground); }
