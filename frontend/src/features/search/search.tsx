@@ -413,10 +413,10 @@ function Results({ options, onChange }: { options: SearchOptions; onChange: (opt
     <section aria-label="Search results" aria-busy={!error && (!data || detailsPending)}>
       <header className="result-summary">
         <div className="result-summary-main">
-          <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? options.mode === 'semantic'
-            ? <><strong>Top {data.total} {data.total === 1 ? 'match' : 'matches'}</strong>
-              {options.query && <span> for “{options.query}”</span>}</>
-            : <><strong>{data.total} {data.total === 1 ? 'result' : 'results'}</strong>
+          <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? options.mode === 'semantic' && options.query
+            ? <><strong>Top {data.total.toLocaleString()} {data.total === 1 ? 'match' : 'matches'}</strong>
+              <span> for “{options.query}”</span></>
+            : <><strong>{data.total.toLocaleString()} {data.total === 1 ? 'result' : 'results'}</strong>
               {options.query && <span> for “{options.query}”</span>}</>
             : error ? 'Search results' : 'Loading…'}</h2>
           {data && <QueryRun query={options.query} mode={options.mode} {...data} />}
