@@ -5,6 +5,30 @@ import { Tooltip } from '../../components/tooltip'
 import { getApi, type Mode } from '../../lib/data'
 import { Icon } from '../../components/ui'
 
+const suggestionCache = new Map<string, { items: string[]; stored: number }>()
+const suggestionCacheLimit = 100
+const suggestionCacheTtl = 60_000
+
+function cachedSuggestions(prefix: string) {
+  const entry = suggestionCache.get(prefix)
+  if (!entry) return
+  if (Date.now() - entry.stored > suggestionCacheTtl) {
+    suggestionCache.delete(prefix)
+    return
+  }
+  return entry.items
+}
+
+function rememberSuggestions(prefix: string, items: string[]) {
+  suggestionCache.delete(prefix)
+  suggestionCache.set(prefix, { items, stored: Date.now() })
+  while (suggestionCache.size > suggestionCacheLimit) {
+    const oldest = suggestionCache.keys().next().value
+    if (oldest === undefined) break
+    suggestionCache.delete(oldest)
+  }
+}
+
 type BarProps = {
   staff?: boolean
   value: string
@@ -27,25 +51,27 @@ export function SearchBar(props: BarProps) {
   const suggestionsId = useId()
   const prefix = value.trimStart().replace(/\s+/g, ' ')
   const eligible = listening && prefix !== query && /\p{L}{2}$/u.test(prefix)
-  const items = eligible && matches?.prefix === prefix ? matches.items : []
+  const cached = eligible ? cachedSuggestions(prefix) : undefined
+  const items = eligible ? (cached ?? (matches?.prefix === prefix ? matches.items : [])) : []
   const open = items.length > 0
 
   useEffect(() => {
-    if (!eligible) return
+    if (!eligible || cached) return
     const controller = new AbortController()
     const timer = window.setTimeout(async () => {
       try {
         const data = await getApi<{ suggestions: string[] }>('/suggest?' + new URLSearchParams({ prefix }), controller.signal)
         if (controller.signal.aborted) return
         const items = data.suggestions.filter(item => item.toLowerCase() !== prefix.toLowerCase())
+        rememberSuggestions(prefix, items)
         setMatches({prefix, items})
       } catch {
         // Suggestions are optional. Keep manual submission available offline.
         if (!controller.signal.aborted) setMatches(undefined)
       }
-    }, 130)
+    }, 60)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [eligible, prefix])
+  }, [eligible, prefix, cached])
 
   function dismiss() {
     setListening(false)

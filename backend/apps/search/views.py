@@ -28,6 +28,7 @@ SEMANTIC_FILES = ("docvecs.f32", "docvecs.json", "glove.vec", "glove.json")
 logger = logging.getLogger(__name__)
 _state = {}
 _lock = threading.RLock()  # one request at a time touches the index (simple and safe)
+_trie_lock = threading.RLock()  # keeps autocomplete reads independent of searches
 
 
 @atexit.register
@@ -273,11 +274,19 @@ def subjects(request, ranker):
 
 
 @api_view(["GET"])
-@indexed
-def suggest(request, ranker):
-    return Response(
-        {"suggestions": _state["trie"].suggest(request.GET.get("prefix", ""), limit=8)}
-    )
+def suggest(request):
+    if "trie" not in _state:
+        try:
+            with _lock:
+                get_ranker()
+        except OSError:
+            return Response({"detail": "Index unavailable."}, status=503)
+    with _trie_lock:
+        trie = _state.get("trie")
+        if trie is None:
+            return Response({"detail": "Index unavailable."}, status=503)
+        suggestions = trie.suggest(request.GET.get("prefix", ""), limit=8)
+    return Response({"suggestions": suggestions})
 
 
 def paper_raw(ranker, paper_id, records):
@@ -377,8 +386,9 @@ def add(request):
             if tok not in engine.lexicon and wid is not None:
                 engine.lexicon[tok] = wid
                 new_words[wid] = tok
-        for wid in sorted(new_words):
-            trie.add(new_words[wid], wid)
+        with _trie_lock:
+            for wid in sorted(new_words):
+                trie.add(new_words[wid], wid)
         ranker.refresh()
         _state.pop("catalog", None)
         if _state["semantic"] is not None:

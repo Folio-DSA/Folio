@@ -77,6 +77,24 @@ def test_suggest(c):
     assert c.get("/suggest").json()["suggestions"] == []
 
 
+def test_suggest_does_not_wait_for_search_lock(c):
+    c.get("/search", data={"q": "graph"})  # opens the index first
+
+    class DenyLock:
+        def __enter__(self):
+            raise AssertionError("suggest must not take the global search lock")
+
+        def __exit__(self, *args):
+            pass
+
+    original = app_main._lock
+    app_main._lock = DenyLock()
+    try:
+        assert c.get("/suggest", data={"prefix": "gra"}).json()["suggestions"] == ["graph"]
+    finally:
+        app_main._lock = original
+
+
 def test_paper(c):
     p = c.get("/paper/1").json()
     assert p["id"] == 1 and p["title"] == "Graph theory"
