@@ -98,9 +98,9 @@ label { display: grid; min-width: 0; gap: var(--spacing-1); color: var(--foregro
   cursor: default;
 }
 .meta-type:hover, .meta-type:focus-visible { color: var(--foreground); border-color: var(--input); }
-.meta-arxiv { background: var(--card); border-color: var(--canvas-line); color: var(--muted-foreground); font-weight: 500; }
+.meta-arxiv, .meta-venue { background: var(--card); border-color: var(--canvas-line); color: var(--muted-foreground); font-weight: 500; }
 .meta-subject { font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
-.meta-venue { color: var(--muted-foreground); font-size: var(--text-meta); line-height: var(--leading-meta); }
+.meta-venue { white-space: normal; overflow-wrap: anywhere; }
 .paper-authors { display: inline; }
 .paper-author { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .paper-author svg { color: var(--muted-foreground); }

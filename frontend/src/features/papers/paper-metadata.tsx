@@ -30,6 +30,6 @@ export function PublicationInfo({ date, type, venue, arxiv, categories }: Pick<P
     <CategoryChip code={primary} />
     {venue === 'arXiv'
       ? <span className="meta-chip meta-arxiv" title={arxiv ? `arXiv:${arxiv}` : 'arXiv'}>arXiv</span>
-      : venue && <span className="meta-venue">{decodeLatex(venue)}</span>}
+      : venue && <span className="meta-chip meta-venue" title={decodeLatex(venue)}>{decodeLatex(venue)}</span>}
   </>
 }
