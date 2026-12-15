@@ -161,7 +161,7 @@
 .result-top h2 { --toggle-size: 32px; font-size: clamp(19px, 2vw, 22px); line-height: 1.35; margin-top: var(--spacing-1); max-width: 100%; }
 .result-top strong { margin-right: var(--spacing-2); }
 .result-authors { width: 100%; min-width: 0; min-height: 1lh; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted-foreground); font-size: var(--text-meta); line-height: var(--leading-meta); font-weight: 500; }
-.snippet { color: var(--foreground); font-size: 15px; line-height: 1.65; max-width: 78ch; }
+.snippet { color: var(--foreground); font-size: 15px; line-height: 1.65; min-width: 0; width: 100%; }
 .paper-result .abstract-loading:not([data-expanded]) {
   display: flex;
   align-items: center;
@@ -176,14 +176,14 @@
   stroke-linejoin: round;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .abstract-loading svg {
-    animation: book-pulse 1.4s ease-in-out infinite;
+  .result-authors[data-loading], .abstract-loading svg {
+    animation: detail-color-pulse 1.4s ease-in-out infinite;
     animation-delay: calc(-.23s * var(--result-order, 0));
   }
 }
-@keyframes book-pulse {
-  0%, 100% { opacity: .45; transform: scale(.9); }
-  50% { opacity: 1; transform: scale(1); }
+@keyframes detail-color-pulse {
+  0%, 100% { color: var(--muted-foreground); }
+  50% { color: var(--selection); }
 }
 .result-actions { gap: 0 clamp(12px, 2vw, 22px); font-size: var(--text-label); font-weight: 600; }
 .result-action {
@@ -256,7 +256,7 @@ a.result-action { width: 66px; }
   .condition { animation: rise 200ms var(--ease); }
 }
 @keyframes saved { from { transform: scale(.6) rotate(-12deg); } }
-@keyframes result-in { from { opacity: 0; transform: translateY(16px) scale(.99); } }
+@keyframes result-in { from { opacity: 0; transform: translateY(16px); } }
 
 
 .home-heading button {
@@ -335,10 +335,11 @@ a.result-action { width: 66px; }
   overflow-wrap: anywhere;
 }
 .abstract-preview:not([data-expanded]) {
-  min-height: 2lh;
+  min-height: 1lh;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
   .abstract-toggle svg { transition: transform 260ms var(--ease); }

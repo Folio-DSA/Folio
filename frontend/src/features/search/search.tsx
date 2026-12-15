@@ -310,7 +310,7 @@ export function PaperResult({ paper, index, href, query, mode = 'keyword', open,
         </h2>
       </div>
     </div>
-    <p className="result-authors" title={paper.authors}>
+    <p className="result-authors" data-loading={detailsPending || undefined} title={paper.authors}>
       {detailsPending ? 'Loading authors…' : paper.authors}
     </p>
     {detailsPending ? (
