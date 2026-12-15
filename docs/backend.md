@@ -5,6 +5,7 @@ Paths below are relative to Django. The browser uses the same-origin /api proxy.
 ## Search and reader
 
 - GET /search accepts q, mode, page, sort, subject, author, venue, type, access, year, yearMatch and endYear. A blank query browses the corpus. Search returns total, page and up to ten results, each with paper metadata, id, title, abstract, snippet and score. Base IDs are numeric. Workspace additions use UUIDs.
+- GET /search/titles accepts the same parameters and returns lightweight rows without authors, abstract or snippet. Follow with GET /papers?ids=1,2 to load authors and abstracts in one batch for the visible page. Up to 50 IDs are accepted per request.
 - Sort by relevance, title, newest or oldest. Year comparisons before, after and between are inclusive. Where only update_date is available it supplies the displayed date and filter year. Page dates reflect edits.
 - GET /search/count returns total using the same conditions. GET /subjects lists code and label pairs.
 - GET /search/capabilities returns whether meaning search is available for the active index. Meaning search requires `glove.vec`, `glove.json`, `docvecs.f32` and `docvecs.json`; without them, mode=semantic returns 503 and the interface disables the Meaning mode. Build the files with `make semantic`.

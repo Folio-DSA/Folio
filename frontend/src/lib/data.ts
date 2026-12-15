@@ -160,6 +160,26 @@ export async function runSearch(options: SearchOptions, signal: AbortSignal): Pr
   return { ...data, demo: false, sample: false }
 }
 
+type PaperDetails = Pick<Paper, 'authors' | 'abstract'>
+
+export async function runSearchTitles(options: SearchOptions, signal: AbortSignal): Promise<ResultSet> {
+  if (options.demo) return mockSearch(options)
+  const path = searchLink(options).replace('/search', '/search/titles')
+  const data = await getApi<Pick<ResultSet, 'total' | 'page' | 'results' | 'elapsed'>>(path, signal)
+  return { ...data, demo: false, sample: false }
+}
+
+export async function getPaperDetails(ids: Array<string | number>, signal?: AbortSignal): Promise<Record<string, PaperDetails>> {
+  if (!ids.length) return {}
+  const params = new URLSearchParams({ ids: ids.map(String).join(',') })
+  const data = await getApi<{ results: Array<{ id: string | number } & PaperDetails> }>('/papers?' + params, signal)
+  const details: Record<string, PaperDetails> = {}
+  for (const row of data.results) {
+    details[String(row.id)] = { authors: row.authors ?? '', abstract: row.abstract ?? '' }
+  }
+  return details
+}
+
 export type SearchCapabilities = { semantic: boolean }
 
 export function getSearchCapabilities(signal?: AbortSignal): Promise<SearchCapabilities> {

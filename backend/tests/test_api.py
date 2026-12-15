@@ -90,6 +90,10 @@ def test_semantic_mode(c):
     assert set(r) == {"total", "page", "results", "elapsed"}
     assert {x["id"] for x in r["results"][:2]} == {8, 9}
     match = next(x for x in r["results"] if x["id"] == 8)["semantic_match"]
+    titles = c.get("/search/titles", data={"q": "fruit", "mode": "semantic"}).json()
+    title = next(x for x in titles["results"] if x["id"] == 8)
+    assert title["semantic_match"] == match
+    assert "abstract" not in title and "authors" not in title
     assert match[0]["term"] == "fruit" and match[0]["known"]
     assert {item["term"] for item in match[0]["related"]} & {"kiwi", "mango"}
     assert all("exact" in item for item in match[0]["related"])
@@ -168,3 +172,17 @@ def test_added_papers_survive_a_restart(c):
         ]
     ]
     assert s["results"][0]["id"] in ids
+
+
+def test_titles_then_paper_details(c):
+    r = c.get("/search/titles", data={"q": "graph"}).json()
+    assert set(r) == {"total", "page", "results", "elapsed"}
+    first = r["results"][0]
+    assert {"id", "title", "score"} <= set(first)
+    assert not {"abstract", "authors", "snippet"} & set(first)
+    ids = ",".join(str(row["id"]) for row in r["results"])
+    details = c.get("/papers", data={"ids": ids}).json()["results"]
+    by_id = {str(row["id"]): row for row in details}
+    assert set(by_id) == {str(row["id"]) for row in r["results"]}
+    assert by_id[str(first["id"])]["abstract"] == c.get(f"/paper/{first['id']}").json()["abstract"]
+    assert c.get("/papers").status_code == 400

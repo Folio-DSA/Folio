@@ -1,10 +1,10 @@
 import { PaperText } from '../papers/paper-text'
-import { Atom, BrainCircuit, ChevronDown, Network, Orbit } from 'lucide-react'
+import { Atom, BookOpen, BrainCircuit, ChevronDown, Network, Orbit } from 'lucide-react'
 import { Badge, Button, NativeSelect, Textarea } from '../../components/controls'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   arxivLink, citation, examples, filterKeys, filterLabels, getSearchCapabilities, matchTerms, pageSize,
-  paperLink, runSearch, searchLink, searchOptions, sortOptions, stem, subjects, words,
+  paperLink, getPaperDetails, runSearchTitles, searchLink, searchOptions, sortOptions, stem, subjects, words,
   type FilterKey, type Filters, type Mode, type Paper, type ResultSet, type SearchOptions, type Sort,
 } from '../../lib/data'
 import { writeApi } from '../../lib/api'
@@ -118,7 +118,7 @@ export function Home({ staff, signOut, initialSearch }: { staff: boolean; signOu
         </div></section>
       </div>
     </div>
-    {options && <Results options={options} onChange={setOptions} reset={reset} />}
+    {options && <Results options={options} onChange={setOptions} />}
     <footer className="search-screen-footer">{staff ? <><Link href="/staff">Staff workspace</Link><Button variant="ghost" onClick={signOut}>Sign out</Button></> :
       <Link href="/staff">Staff sign in</Link>}</footer>
   </main>
@@ -284,12 +284,13 @@ type PaperResultProps = {
   mode?: Mode
   open: boolean
   toggleAbstract: () => void
+  detailsPending?: boolean
   metadata?: ReactNode
   status?: ReactNode
   actions?: ReactNode
 }
 
-export function PaperResult({ paper, index, href, query, mode = 'keyword', open, toggleAbstract, metadata, status, actions }: PaperResultProps) {
+export function PaperResult({ paper, index, href, query, mode = 'keyword', open, toggleAbstract, detailsPending = false, metadata, status, actions }: PaperResultProps) {
   const source = arxivLink(paper)
   const category = paper.categories?.trim().split(/\s+/)[0]
   const abstractId = 'result-abstract-' + paper.id
@@ -302,20 +303,31 @@ export function PaperResult({ paper, index, href, query, mode = 'keyword', open,
           {category && <Badge>{category}</Badge>}
         </div>
         <h2><Link href={source || href}><PaperText text={paper.title} /></Link>
-          <button className="abstract-toggle" aria-expanded={open} aria-controls={abstractId}
+          <button className="abstract-toggle" disabled={detailsPending} aria-expanded={open} aria-controls={abstractId}
             aria-label={(open ? 'Collapse' : 'Expand') + ' abstract for ' + paper.title} onClick={toggleAbstract}>
             <ChevronDown size={18} aria-hidden="true" />
           </button>
         </h2>
       </div>
     </div>
-    {paper.authors && <p className="result-authors">{paper.authors}</p>}
-    <AbstractPreview id={abstractId} text={paper.abstract || paper.snippet || 'Abstract unavailable.'} query={query} open={open} />
+    <p className="result-authors" data-loading={detailsPending || undefined} title={paper.authors}>
+      {detailsPending ? 'Loading authors…' : paper.authors}
+    </p>
+    {detailsPending ? (
+      <p id={abstractId} className="snippet abstract-preview abstract-loading">
+        <BookOpen size={20} aria-hidden="true" />
+        Loading abstract…
+      </p>
+    ) : (
+      <AbstractPreview id={abstractId} text={paper.abstract || paper.snippet || 'Abstract unavailable.'} query={query} open={open} />
+    )}
     <div className="result-actions row">
       {source && <a className="result-action" href={source}><Icon name="external" size={16} />arXiv</a>}
-      <button type="button" className="result-action" onClick={() => setCiting(true)}><Icon name="cite" size={16} />Cite</button>
+      <button type="button" className="result-action" disabled={detailsPending} onClick={() => setCiting(true)}><Icon name="cite" size={16} />Cite</button>
       {status}
-      {query && <MatchDetails paper={paper} query={query} mode={mode} />}
+      {query && (detailsPending
+        ? <button type="button" className="result-action match-toggle" disabled>Match details <ChevronDown size={16} aria-hidden="true" /></button>
+        : <MatchDetails paper={paper} query={query} mode={mode} />)}
     </div>
     {actions}
     {citing !== undefined && <Citation paper={paper} open={citing} close={() => setCiting(false)} />}
@@ -335,9 +347,9 @@ export function QueryRun({ query, mode, results, elapsed, demo }: {
   </div>
 }
 
-function Results({ options, onChange, reset }: { options: SearchOptions; onChange: (options: SearchOptions) => void; reset: () => void }) {
+function Results({ options, onChange }: { options: SearchOptions; onChange: (options: SearchOptions) => void }) {
   const location = searchLink(options)
-  const [loaded, setLoaded] = useState<{ key: string; data: ResultSet }>()
+  const [loaded, setLoaded] = useState<{ key: string; data: ResultSet; pending: boolean }>()
   const [retry, setRetry] = useState(0)
   const [failure, setFailure] = useState<{ key: string; message: string }>()
   const [expanded, setExpanded] = useState<Set<Paper['id']>>(() => new Set())
@@ -346,16 +358,31 @@ function Results({ options, onChange, reset }: { options: SearchOptions; onChang
   const restoreHeading = useRef(false)
   const stateKey = location + ':' + retry
   const data = loaded?.key === stateKey ? loaded.data : undefined
+  const detailsPending = Boolean(data && loaded?.pending)
   const error = failure?.key === stateKey ? failure.message : ''
   useEffect(() => {
     const controller = new AbortController()
-    const showResults = (result: ResultSet) => {
-      if (controller.signal.aborted) return
+    const { signal } = controller
+    async function load() {
+      const titles = await runSearchTitles(options, signal)
+      if (signal.aborted) return
       setExpanded(new Set())
-      setLoaded({ key: stateKey, data: result })
+      const pending = !titles.demo && titles.results.length > 0
+      setLoaded({ key: stateKey, data: titles, pending })
+      if (!pending) return
+
+      try {
+        const details = await getPaperDetails(titles.results.map(paper => paper.id), signal)
+        if (signal.aborted) return
+        const results = titles.results.map(paper => ({ ...paper, ...details[String(paper.id)] }))
+        setLoaded({ key: stateKey, data: { ...titles, results }, pending: false })
+      } catch {
+        // Keep titles and links available if the second request fails.
+        if (!signal.aborted) setLoaded({ key: stateKey, data: titles, pending: false })
+      }
     }
-    runSearch(options, controller.signal).then(showResults).catch(err => {
-      if (!controller.signal.aborted) setFailure({ key: stateKey, message: String(err.message ?? err) })
+    load().catch(err => {
+      if (!signal.aborted) setFailure({ key: stateKey, message: String(err.message ?? err) })
     })
     return () => controller.abort()
   }, [options, stateKey])
@@ -371,7 +398,7 @@ function Results({ options, onChange, reset }: { options: SearchOptions; onChang
   const pageCount = Math.ceil((data?.total ?? 0) / pageSize)
   const filterCount = filterKeys.filter(key => options.filters[key]).length
   return <div className="results">
-    <section aria-label="Search results">
+    <section aria-label="Search results" aria-busy={!error && (!data || detailsPending)}>
       <header className="result-summary">
         <div className="result-summary-main">
           <h2 ref={heading} tabIndex={-1} aria-live="polite">{data ? options.mode === 'semantic'
@@ -379,7 +406,7 @@ function Results({ options, onChange, reset }: { options: SearchOptions; onChang
               {options.query && <span> for “{options.query}”</span>}</>
             : <><strong>{data.total} {data.total === 1 ? 'result' : 'results'}</strong>
               {options.query && <span> for “{options.query}”</span>}</>
-            : error ? 'Search results' : 'Searching papers…'}</h2>
+            : error ? 'Search results' : 'Loading…'}</h2>
           {data && <QueryRun query={options.query} mode={options.mode} {...data} />}
           <div className="row result-settings"><label className="sort">Sort by<NativeSelect aria-label="Sort by" value={options.sort} onChange={e => update({ sort: e.target.value as Sort })}>
             {Object.entries(sortOptions).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
@@ -413,7 +440,7 @@ function Results({ options, onChange, reset }: { options: SearchOptions; onChang
           }
           setExpanded(next)
         }
-        return <PaperResult key={paper.id} paper={paper} index={index} href={href}
+        return <PaperResult key={paper.id} paper={paper} index={index} href={href} detailsPending={detailsPending}
           query={options.query} mode={options.mode} open={open} toggleAbstract={toggleAbstract} />
       })}
       {data && data.total > 0 && !data.results.length && <div className="empty"><h2>No papers on this page</h2>
@@ -427,7 +454,6 @@ function Results({ options, onChange, reset }: { options: SearchOptions; onChang
         <Button type="button" variant="ghost" size="icon" aria-label="Next page" disabled={options.page >= pageCount} onClick={() => update({ page: options.page + 1 })}>›</Button>
       </nav>}
     </section>
-    <footer className="results-footer"><Button variant="ghost" onClick={reset}><Icon name="back" size={16} />Back to search</Button></footer>
     <SearchFilters options={options} open={filtersOpen} close={() => setFiltersOpen(false)}
       apply={filters => { setFiltersOpen(false); update({ filters }) }} />
   </div>
