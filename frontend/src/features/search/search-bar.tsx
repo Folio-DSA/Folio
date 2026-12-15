@@ -52,13 +52,14 @@ export function SearchBar(props: BarProps) {
   const prefix = value.trimStart().replace(/\s+/g, ' ')
   const eligible = listening && prefix !== query && /\p{L}{2}$/u.test(prefix)
   const cached = eligible ? cachedSuggestions(prefix) : undefined
-  const items = eligible ? (cached ?? (matches?.prefix === prefix ? matches.items : [])) : []
+  const items = eligible ? (cached ?? matches?.items ?? []) : []
+  const highlightPrefix = cached ? prefix : matches?.prefix ?? prefix
   const open = items.length > 0
 
   useEffect(() => {
     if (!eligible || cached) return
     const controller = new AbortController()
-    const timer = window.setTimeout(async () => {
+    void (async () => {
       try {
         const data = await getApi<{ suggestions: string[] }>('/suggest?' + new URLSearchParams({ prefix }), controller.signal)
         if (controller.signal.aborted) return
@@ -69,8 +70,8 @@ export function SearchBar(props: BarProps) {
         // Suggestions are optional. Keep manual submission available offline.
         if (!controller.signal.aborted) setMatches(undefined)
       }
-    }, 60)
-    return () => { clearTimeout(timer); controller.abort() }
+    })()
+    return () => controller.abort()
   }, [eligible, prefix, cached])
 
   function dismiss() {
@@ -122,7 +123,7 @@ export function SearchBar(props: BarProps) {
         aria-selected={active === index} onMouseDown={event => event.preventDefault()}
         onClick={() => search(item)}>
         <Search size={16} aria-hidden="true"/>
-        <span>{item.slice(0, prefix.length)}<strong>{item.slice(prefix.length)}</strong></span>
+        <span>{item.slice(0, highlightPrefix.length)}<strong>{item.slice(highlightPrefix.length)}</strong></span>
         <CornerDownLeft size={15} aria-hidden="true"/>
       </li>)}
     </ul>}
