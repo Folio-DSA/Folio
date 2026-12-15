@@ -222,6 +222,7 @@ textarea { line-height: 1.55; }
   transform-origin: var(--radix-tooltip-content-transform-origin);
   animation: tooltip-in 160ms var(--ease);
 }
+[data-slot="tooltip-content"][data-instant] { animation: none; }
 [data-slot="tooltip-content"] svg { fill: var(--input); }
 [data-slot="tooltip-content"][data-state="closed"] { animation: fade-out 100ms ease-in; }
 @keyframes tooltip-in { from { opacity: 0; transform: scale(.96); } }

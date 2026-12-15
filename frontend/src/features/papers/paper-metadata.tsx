@@ -14,7 +14,7 @@ export function CategoryChip({ code }: { code?: string }) {
 
 function TypeBadge({ type }: { type: string }) {
   const Glyph = type === 'Preprint' ? FileText : BookOpen
-  return <Tooltip content={type}>
+  return <Tooltip content={type} delayDuration={0}>
     <span className="meta-chip meta-type" tabIndex={0} role="img" aria-label={`Document type: ${type}`}>
       <Glyph size={14} strokeWidth={1.8} aria-hidden="true" />
     </span>

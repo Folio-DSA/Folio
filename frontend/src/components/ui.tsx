@@ -24,7 +24,7 @@ export function Icon({ name, size = 18 }: { name: keyof typeof icons; size?: num
 }
 
 export function Modal({ title, children, onClose, open, drawer = false, className = '' }: {
-  title: string; className?: string; children: ReactNode; onClose: () => void; open: boolean; drawer?: boolean
+  title: ReactNode; className?: string; children: ReactNode; onClose: () => void; open: boolean; drawer?: boolean
 }) {
   const trigger = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)

@@ -41,10 +41,11 @@ function Trace({ route, project, motif = 'slope' }: {
 }
 
 function currentView(path: string): View | undefined {
+  if (path.startsWith('/paper/')) return 'reader'
   const screen = document.querySelector('.search-screen')
   if (screen) return screen.classList.contains('showing-results') ? 'results' : 'home'
   if (document.querySelector('.sign-in')) return 'signIn'
-  if (path.includes('/paper/') || path.startsWith('/page/')) return 'reader'
+  if (path.startsWith('/page/')) return 'reader'
   return document.querySelector('.workspace') ? 'content' : undefined
 }
 
@@ -54,6 +55,7 @@ export function Contours({ path }: { path: string }) {
     const content = document.querySelector('.app-content')
     if (!content) return
     let pending = 0
+    let settledList: string | undefined
 
     const update = () => {
       pending = 0
@@ -61,7 +63,14 @@ export function Contours({ path }: { path: string }) {
       const view = currentView(path)
       if (!view) return setFrame(undefined)
       const { clientWidth: width, clientHeight: height } = document.documentElement
-      const loadingList = content.querySelector('.results > [aria-busy="true"], .desk > [aria-busy="true"]')
+      const list = view === 'reader' ? null : content.querySelector('.results > section, .desk > section')
+      const staffList = !!list?.closest('.desk')
+      const loadingList = list?.getAttribute('aria-busy') === 'true'
+      // Measure a list once after loading. Opening an abstract or match panel
+      // changes the document height, but should not redraw the background.
+      const listKey = list && !loadingList ? JSON.stringify([location.href, width, height]) : undefined
+      if (listKey && settledList === listKey) return
+      settledList = listKey
       const measuredHeight = Math.max(height, content.clientHeight)
       // Layout offsets exclude the temporary transforms on entering controls.
       const rows = targets[view].map(selector => {
@@ -81,8 +90,12 @@ export function Contours({ path }: { path: string }) {
           : measuredHeight
         if (previous?.view === view && previous.width === width && previous.height === height &&
             previous.pageHeight === pageHeight && rows.every((row, i) => row === previous.rows[i])) return previous
-        const exiting = view === 'home' && previous?.view === 'results' &&
-          !matchMedia('(prefers-reduced-motion: reduce)').matches ? previous : undefined
+        const leavingResults = view === 'home' && previous?.view === 'results'
+        const closingList = staffList && previous?.view === 'content' && pageHeight === height &&
+          (previous.pageHeight > height || previous.exiting)
+        const exiting = (leavingResults || closingList) && !matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? previous?.exiting ?? previous
+          : undefined
         return { view, width, height, pageHeight, rows, exiting }
       })
     }
