@@ -213,7 +213,7 @@ def search(request, ranker, count=False, titles=False):
                 "elapsed": round((time.perf_counter() - started) * 1000, 2),
             }
         )
-    results.sort(key=lambda row: (row[0]["kind"], row[0]["id"]))
+    results.sort(key=lambda row: (row[0]["kind"], str(row[0]["id"])))
     if sort == "relevance":
         results.sort(key=lambda row: -row[1])
     elif sort == "title":

@@ -109,6 +109,21 @@ def test_subjects_and_human_readable_filter(c):
     assert c.get("/search", data={"q": "graph", "subject": "machine"}).status_code == 200
 
 
+def test_search_combines_indexed_and_published_uuid_records(c):
+    key = c.post(
+        "/staff/pages/import",
+        {"urls": ["https://arxiv.org/abs/1706.03762"], "status": "Published"},
+        format="json",
+    ).json()["ids"][0]
+    assert not key.isdigit()
+    r = c.get("/search", data={"q": "graph"})
+    assert r.status_code == 200
+    assert any(row["id"] == key for row in r.json()["results"])
+    titles = c.get("/search/titles", data={"q": "graph"})
+    assert titles.status_code == 200
+    assert any(row["id"] == key for row in titles.json()["results"])
+
+
 def test_paper(c):
     p = c.get("/paper/1").json()
     assert p["id"] == 1 and p["title"] == "Graph theory"
